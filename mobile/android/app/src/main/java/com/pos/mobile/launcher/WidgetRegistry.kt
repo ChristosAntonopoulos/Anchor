@@ -9,6 +9,7 @@ object WidgetRegistry {
     const val CLUSTER = "cluster"
     const val SERVER = "server"
     const val TRADING_BOT = "trading_bot"
+    const val OKX_ACCOUNT = "okx_account"
 
     fun definitions(): List<WidgetDefinition> = listOf(
         WidgetDefinition(NEXT_ACTION, "Next Action", WidgetPlacement.HOME) { context, instance ->
@@ -22,6 +23,9 @@ object WidgetRegistry {
         },
         WidgetDefinition(CLUSTER, "Cluster", WidgetPlacement.DEVELOPER) { context, instance ->
             K8sStatusProvider(context, instance)
+        },
+        WidgetDefinition(OKX_ACCOUNT, "OKX", WidgetPlacement.DEVELOPER) { context, instance ->
+            OkxStatusProvider(context, instance)
         },
         // Legacy sample server slot — still available in Edit Home picker.
         WidgetDefinition(SERVER, "Server", WidgetPlacement.DEVELOPER) { _, instance ->

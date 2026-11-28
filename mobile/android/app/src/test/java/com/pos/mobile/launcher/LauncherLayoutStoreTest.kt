@@ -9,7 +9,10 @@ class LauncherLayoutStoreTest {
     fun defaultHomeHasNextActionAndToday() {
         val layout = LauncherLayoutStore.defaultLayout()
         assertEquals(listOf(WidgetRegistry.NEXT_ACTION, WidgetRegistry.TODAY), layout.homeWidgets().map { it.typeId })
-        assertEquals(listOf(WidgetRegistry.PIPELINE, WidgetRegistry.CLUSTER), layout.developerWidgets().map { it.typeId })
+        assertEquals(
+            listOf(WidgetRegistry.PIPELINE, WidgetRegistry.CLUSTER, WidgetRegistry.OKX_ACCOUNT),
+            layout.developerWidgets().map { it.typeId },
+        )
     }
 
     @Test
@@ -24,7 +27,10 @@ class LauncherLayoutStoreTest {
         """.trimIndent()
         val layout = LauncherLayoutStore.parse(raw)
         assertEquals(LauncherLayoutStore.SCHEMA, layout.schema)
-        assertEquals(listOf(WidgetRegistry.PIPELINE, WidgetRegistry.CLUSTER), layout.developerWidgets().map { it.typeId })
+        assertEquals(
+            listOf(WidgetRegistry.PIPELINE, WidgetRegistry.CLUSTER, WidgetRegistry.OKX_ACCOUNT),
+            layout.developerWidgets().map { it.typeId },
+        )
     }
 
     @Test
@@ -132,8 +138,59 @@ class WidgetRegistryTest {
             WidgetRegistry.picker(WidgetPlacement.HOME).map { it.title },
         )
         assertEquals(
-            listOf("Pipeline", "Cluster", "Server"),
+            listOf("Pipeline", "Cluster", "OKX", "Server"),
             WidgetRegistry.picker(WidgetPlacement.DEVELOPER).map { it.title },
+        )
+    }
+}
+
+class OkxAccountFormatTest {
+    @Test
+    fun formatsBalanceAndDayPnl() {
+        assertEquals("$224.01", OkxStatusProvider.formatMoney(224.01354727906252, "USD"))
+        assertEquals(
+            "+$9.45 (+4.22%)",
+            OkxStatusProvider.formatDayPnl(9.4485833456287935, 0.042178624732272643, "USD"),
+        )
+        assertEquals(
+            "-$1.25 (-1.50%)",
+            OkxStatusProvider.formatDayPnl(-1.25, -0.015, "USD"),
+        )
+    }
+
+    @Test
+    fun formatsUpdatedInAthens() {
+        // 2026-11-28T22:11:40Z → 00:11 Europe/Athens (UTC+2 / EET)
+        val ms = 1795903900654L
+        assertEquals("updated 00:11", OkxStatusProvider.formatUpdatedAthens(ms))
+    }
+
+    @Test
+    fun parsesAccountPayload() {
+        val json = org.json.JSONObject(
+            """
+            {
+              "balance": 224.01354727906252,
+              "currency": "USD",
+              "openTrades": 4,
+              "dayPnl": 9.4485833456287935,
+              "dayPnlPct": 0.042178624732272643,
+              "updatedAt": "2026-11-28T22:11:40.6541283Z"
+            }
+            """.trimIndent(),
+        )
+        val snap = OkxAccountSnapshot.fromJson(json)
+        assertEquals(4, snap.openTrades)
+        assertEquals("USD", snap.currency)
+        assertTrue(snap.balance > 224.0)
+        assertTrue(snap.updatedAtMs != null)
+    }
+
+    @Test
+    fun defaultAccountUrlIsConfigurableDataDefault() {
+        assertEquals(
+            "http://185.193.66.50:30091/api/okx/account",
+            com.pos.mobile.OkxAccountClient.DEFAULT_ACCOUNT_URL,
         )
     }
 }
