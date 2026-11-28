@@ -96,6 +96,17 @@ class MorningModeModule(reactContext: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun getTtsEnabled(promise: Promise) {
+        promise.resolve(MorningModeStore.ttsEnabled(reactApplicationContext))
+    }
+
+    @ReactMethod
+    fun setTtsEnabled(enabled: Boolean, promise: Promise) {
+        MorningModeStore.setTtsEnabled(reactApplicationContext, enabled)
+        promise.resolve(true)
+    }
+
+    @ReactMethod
     fun enterImmersive(promise: Promise) {
         runOnActivity(promise) { activity ->
             applyImmersive(activity, true)

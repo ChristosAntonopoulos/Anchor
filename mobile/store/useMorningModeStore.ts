@@ -105,7 +105,8 @@ export const useMorningModeStore = create<MorningModeState>((set, get) => ({
 
     if (pending && session.status !== 'COMPLETED' && session.status !== 'ENDED_EARLY') {
       session = reduceMorning(session, { type: 'unlock', fromUserPresent: true }, now);
-      activatedFromUnlock = session.status === 'ACTIVE' || session.status === 'PAUSED';
+      activatedFromUnlock =
+        session.status === 'ACTIVE' || session.status === 'PAUSED' || session.status === 'READY';
       if (gate.status === 'PAUSED' && session.status === 'ACTIVE') {
         session = reduceMorning(session, { type: 'pause' }, now);
       }

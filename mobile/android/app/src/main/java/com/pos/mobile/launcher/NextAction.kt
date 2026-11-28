@@ -39,11 +39,19 @@ object NextActionResolver {
         block: CurrentBlockSnapshot?,
         timeZone: TimeZone = TimeZone.getDefault(),
     ): NextActionContent {
+        if (morning.status == MorningModeLogic.READY) {
+            return NextActionContent(
+                title = "Morning Mode",
+                detail = "Good morning. Just 2 minutes when you are ready.",
+                button = "Start morning",
+                route = ROUTE_MORNING,
+            )
+        }
         if (morning.status == MorningModeLogic.ACTIVE || morning.status == MorningModeLogic.PAUSED) {
             val verb = if (morning.status == MorningModeLogic.PAUSED) "Resume" else "Continue"
             return NextActionContent(
                 title = "Morning Mode",
-                detail = "The 30-minute indoor routine is underway.",
+                detail = "Your morning routine is underway.",
                 button = "$verb morning",
                 route = ROUTE_MORNING,
             )
@@ -53,7 +61,7 @@ object NextActionResolver {
         ) {
             return NextActionContent(
                 title = "Morning Mode",
-                detail = "Due after ${MorningModeLogic.formatTriggerLabel()}. First unlock starts it.",
+                detail = "Due after ${MorningModeLogic.formatTriggerLabel()}. First unlock opens Start.",
                 button = "Morning",
                 route = ROUTE_MORNING,
             )

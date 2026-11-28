@@ -19,7 +19,7 @@ import java.util.TimeZone
  */
 object MorningModeLogic {
     const val DEFAULT_TRIGGER_HOUR = 7
-    const val DEFAULT_TRIGGER_MINUTE = 0
+    const val DEFAULT_TRIGGER_MINUTE = 15
     /** Offline catalog fallback; prefer [triggerHour]/[triggerMinute] from prefs/API. */
     const val TRIGGER_HOUR = DEFAULT_TRIGGER_HOUR
     const val TRIGGER_MINUTE = DEFAULT_TRIGGER_MINUTE
@@ -32,6 +32,7 @@ object MorningModeLogic {
 
     const val NOT_DUE = "NOT_DUE"
     const val WAITING = "WAITING_FOR_FIRST_UNLOCK"
+    const val READY = "READY"
     const val ACTIVE = "ACTIVE"
     const val PAUSED = "PAUSED"
     const val COMPLETED = "COMPLETED"
@@ -51,7 +52,7 @@ object MorningModeLogic {
         val gate: Gate,
     ) {
         val takeover: Boolean
-            get() = action == "activate" || action == "resume"
+            get() = action == "offer" || action == "activate" || action == "resume"
     }
 
     fun localDate(nowMs: Long, timeZone: TimeZone = TimeZone.getDefault()): String {
@@ -112,18 +113,19 @@ object MorningModeLogic {
         if (!isAtOrAfterTrigger(nowMs, timeZone)) {
             return Decision("wait", current.copy(status = NOT_DUE, timezone = timeZone.id))
         }
-        if (current.status == ACTIVE || current.status == PAUSED) {
+        if (current.status == ACTIVE || current.status == PAUSED || current.status == READY) {
             return Decision(
                 "resume",
                 current.copy(firstEligibleUnlockAtMs = current.firstEligibleUnlockAtMs ?: nowMs),
             )
         }
+        // Offer start card — timers/TTS wait for an explicit Start tap in JS.
         return Decision(
-            "activate",
+            "offer",
             current.copy(
-                status = ACTIVE,
+                status = READY,
                 firstEligibleUnlockAtMs = current.firstEligibleUnlockAtMs ?: nowMs,
-                activationAtMs = current.activationAtMs ?: nowMs,
+                activationAtMs = null,
                 timezone = timeZone.id,
             ),
         )

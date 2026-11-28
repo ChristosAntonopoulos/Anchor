@@ -37,6 +37,7 @@ function runtimeStepSeconds(): Record<string, number> {
 export type MorningStatus =
   | 'NOT_DUE'
   | 'WAITING_FOR_FIRST_UNLOCK'
+  | 'READY'
   | 'ACTIVE'
   | 'PAUSED'
   | 'COMPLETED'
@@ -65,6 +66,9 @@ export type MorningEvent =
   | { type: 'setBrush'; brush: MorningSubstep[] }
   | { type: 'quietAlternative' }
   | { type: 'useShorter' }
+  | { type: 'begin'; shorter: boolean }
+  | { type: 'continueAfterWin' }
+  | { type: 'finishAfterWin' }
   | { type: 'setPin'; enabled: boolean };
 
 export interface MorningSubstep {
@@ -114,6 +118,8 @@ export interface MorningSession {
   chimePlayed: boolean;
   lastSpokenKey: string | null;
   shorter: boolean;
+  /** After short-path water: offer Continue vs Done (Done = COMPLETED). */
+  winOffer: boolean;
   catalogVersion: string;
   updatedAt: string;
 }
@@ -125,10 +131,8 @@ export const MOVE_SUBSTEPS: MorningSubstep[] = [
   { id: 'stretch', seconds: 75, command: 'Stretch gently.', seated: 'Stretch gently while seated.' },
 ];
 
-export const DEFAULT_BRUSH: MorningSubstep[] = [
-  { id: 'teeth', seconds: 120, command: 'Brush your teeth.' },
-  { id: 'wash', seconds: 120, command: 'Quick wash of face and hands.' },
-];
+/** Empty = brush is a single timed block from routine data (no inventing chores). */
+export const DEFAULT_BRUSH: MorningSubstep[] = [];
 
 export const STEP_SECONDS: Record<MorningStepId, number> = stepSecondsMap<MorningStepId>(MORNING_ROUTINE.steps);
 
@@ -138,8 +142,17 @@ export const SHORTER_STEP_ORDER: MorningStepId[] = stepOrder<MorningStepId>(MORN
 
 export const COPY = {
   title: 'MORNING MODE',
-  water: 'Drink water. Let\'s get started.',
-  waterSub: 'Open the curtains if you want. One glass is enough.',
+  startGreeting: 'Good morning.',
+  startPromise: 'Just 2 minutes.',
+  startPrimary: 'Start',
+  startFull: 'Full routine',
+  winTitle: "That's a win.",
+  winPrompt: 'Keep going?',
+  winContinue: 'Continue',
+  winDone: 'Done',
+  stepOf: (index: number, total: number) => `${index} of ${total}`,
+  voiceOn: 'Voice on',
+  voiceOff: 'Voice off',
   ready: 'Ready',
   done: 'Done',
   pause: 'Pause',
@@ -154,24 +167,21 @@ export const COPY = {
   endConfirm: 'Done for today?',
   endYes: 'Yes, done',
   endNo: 'Continue',
-  settleTitle: 'Short settle',
-  settleGuide:
-    'Sit comfortably. Notice your breath. When your mind wanders, gently come back.',
   settleStopped: 'You stopped early. Sit quietly for a minute, or go to the first task.',
   sitQuietly: 'Sit quietly',
   goToTask: 'First task',
   hideBreath: 'No motion',
   showBreath: 'Breath',
-  fallbackTaskTitle: 'First task of the day',
-  fallbackFirstAction: 'Open Cursor.',
-  fallbackNext: 'Open the project.',
+  fallbackTaskTitle: 'One tiny step',
+  fallbackFirstAction: 'Pick one small thing and start it.',
+  fallbackNext: 'Do the next small move.',
   fallbackChoose: 'Pick the first small thing you will do.',
-  fallbackEasier: 'Just open Cursor. Nothing else.',
+  fallbackEasier: 'Just start. Nothing else.',
   fallbackReason: 'Start with something small you already know.',
-  noTask: 'No saved task. Open Cursor and pick one small step.',
-  helpWater: 'Open the curtains. A glass of water is enough.',
-  helpMove: 'Only do what feels comfortable. Sit if you need to.',
-  helpBrush: 'Brush and wash gently. That is enough.',
+  noTask: 'No saved task. Pick one small step and start it.',
+  helpWater: 'A glass of water is enough.',
+  helpMove: 'Step outside if you can. Phone stays in.',
+  helpBrush: 'Teeth and a splash of cold water. That is enough.',
   helpSettle: 'You do not need to do it right. Just sit.',
   helpTask: 'Do only the first physical move. No planning.',
 } as const;
@@ -243,6 +253,7 @@ function baseSession(now: Date, localDate: string, status: MorningStatus): Morni
     chimePlayed: false,
     lastSpokenKey: null,
     shorter: false,
+    winOffer: false,
     catalogVersion: getRuntimeRoutine('morning').key + '-unify-v1',
     updatedAt: now.toISOString(),
   };
@@ -316,6 +327,7 @@ export function normalizeMorningSession(
     sessionElapsedSeconds: typeof input.sessionElapsedSeconds === 'number' ? input.sessionElapsedSeconds : 0,
     currentSubstep: typeof input.currentSubstep === 'number' && input.currentSubstep >= 0 ? input.currentSubstep : 0,
     taskMicroIndex: typeof input.taskMicroIndex === 'number' && input.taskMicroIndex >= 0 ? input.taskMicroIndex : 0,
+    winOffer: input.winOffer === true,
   };
   const order = orderOf(merged);
   if (!order.includes(merged.currentStep)) {
@@ -342,9 +354,13 @@ function elapsedNow(session: MorningSession, now: Date): { step: number; session
 }
 
 function substepsOf(session: MorningSession, step: MorningStepId): MorningSubstep[] {
-  // Move is a single timed block from routine data (e.g. "go outside");
+  // Move and brush are single timed blocks from routine data.
   // MOVE_SUBSTEPS remain available for easier/seated help copy only.
-  if (step === 'brush') return sanitizeSubsteps(session.brush, DEFAULT_BRUSH);
+  // Brush substeps only when the session explicitly carries them.
+  if (step === 'brush') {
+    if (!Array.isArray(session.brush) || session.brush.length === 0) return [];
+    return sanitizeSubsteps(session.brush, session.brush);
+  }
   return [];
 }
 
@@ -367,15 +383,41 @@ function anchor(session: MorningSession, now: Date, stepElapsed: number, session
   };
 }
 
-function activate(session: MorningSession, now: Date): MorningSession {
+/** First unlock → READY start card (timers/TTS wait for begin). */
+function offerStart(session: MorningSession, now: Date): MorningSession {
   return stamp(session, now, {
-    status: 'ACTIVE',
+    status: 'READY',
     firstEligibleUnlockAt: session.firstEligibleUnlockAt ?? now.toISOString(),
-    activationAt: session.activationAt ?? now.toISOString(),
-    currentStep: session.activationAt ? session.currentStep : firstStepId(),
-    ...anchor(session, now, session.activationAt ? session.stepElapsedSeconds : 0, session.activationAt ? session.sessionElapsedSeconds : 0),
+    currentStep: firstStepId(),
+    currentSubstep: 0,
+    stepElapsedSeconds: 0,
+    sessionElapsedSeconds: 0,
     helpText: null,
     confirmEnd: false,
+    winOffer: false,
+    shorter: false,
+    ...anchor(session, now, 0, 0),
+  });
+}
+
+function beginRoutine(session: MorningSession, now: Date, shorter: boolean): MorningSession {
+  const withFlag = { ...session, shorter };
+  const order = orderOf(withFlag);
+  const step = (order[0] as MorningStepId) || 'water';
+  return stamp(session, now, {
+    status: 'ACTIVE',
+    shorter,
+    firstEligibleUnlockAt: session.firstEligibleUnlockAt ?? now.toISOString(),
+    activationAt: now.toISOString(),
+    currentStep: step,
+    currentSubstep: 0,
+    completedSteps: [],
+    skippedSteps: [],
+    winOffer: false,
+    helpText: null,
+    confirmEnd: false,
+    chimePlayed: false,
+    ...anchor(session, now, 0, 0),
   });
 }
 
@@ -441,6 +483,19 @@ function completeCurrent(session: MorningSession, now: Date, skipped = false): M
       });
     }
   }
+  // Short path: after water, pause for Continue vs Done (Done = COMPLETED, not ENDED_EARLY).
+  if (session.shorter && session.currentStep === 'water' && !skipped && !session.winOffer) {
+    const completed = session.completedSteps.includes('water')
+      ? session.completedSteps
+      : [...session.completedSteps, 'water' as MorningStepId];
+    return stamp(session, now, {
+      status: 'PAUSED',
+      winOffer: true,
+      completedSteps: completed,
+      helpText: null,
+      ...anchor(session, now, times.step, times.sessionElapsed),
+    });
+  }
   return nextAfter(session, now, skipped);
 }
 
@@ -473,10 +528,31 @@ export function reduceMorning(
     if (!isAtOrAfterTrigger(now)) {
       return stamp(session, now, { status: 'NOT_DUE' });
     }
-    if (session.status === 'ACTIVE' || session.status === 'PAUSED') {
+    if (session.status === 'ACTIVE' || session.status === 'PAUSED' || session.status === 'READY') {
       return stamp(session, now, { firstEligibleUnlockAt: session.firstEligibleUnlockAt ?? now.toISOString() });
     }
-    return activate(session, now);
+    return offerStart(session, now);
+  }
+
+  if (event.type === 'begin') {
+    if (session.status !== 'READY' && session.status !== 'WAITING_FOR_FIRST_UNLOCK') {
+      if (session.status === 'ACTIVE' || session.status === 'PAUSED') return session;
+      return session;
+    }
+    if (!isAtOrAfterTrigger(now) && session.status === 'WAITING_FOR_FIRST_UNLOCK') {
+      return session;
+    }
+    return beginRoutine(session, now, event.shorter);
+  }
+
+  if (session.status === 'READY') {
+    if (event.type === 'setFirstTask') {
+      return stamp(session, now, { selectedFirstTask: event.task });
+    }
+    if (event.type === 'setPin') {
+      return stamp(session, now, { pinEnabled: event.enabled });
+    }
+    return session;
   }
 
   if (session.status === 'COMPLETED' || session.status === 'ENDED_EARLY' || session.status === 'NOT_DUE' || session.status === 'WAITING_FOR_FIRST_UNLOCK') {
@@ -484,6 +560,21 @@ export function reduceMorning(
       return stamp(session, now, { selectedFirstTask: event.task });
     }
     return session;
+  }
+
+  if (event.type === 'continueAfterWin') {
+    if (!session.winOffer) return session;
+    const next = nextAfter(
+      stamp(session, now, { winOffer: false, status: 'ACTIVE', helpText: null }),
+      now,
+      false
+    );
+    return stamp(next, now, { status: 'ACTIVE', winOffer: false });
+  }
+
+  if (event.type === 'finishAfterWin') {
+    if (!session.winOffer) return session;
+    return finishDay(stamp(session, now, { winOffer: false }), now, 'COMPLETED', 'short_path_done');
   }
 
   if (event.type === 'tick') {
@@ -557,9 +648,10 @@ export function reduceMorning(
     const shortOrder = orderOf({ ...session, shorter: true });
     return stamp(session, now, {
       shorter: true,
-      currentStep: shortOrder[0] || 'water',
+      currentStep: (shortOrder[0] as MorningStepId) || 'water',
       currentSubstep: 0,
-      helpText: 'Bad-day path: shorter routine.',
+      winOffer: false,
+      helpText: null,
       ...anchor(session, now, 0, times.sessionElapsed),
     });
   }
@@ -580,7 +672,10 @@ export function reduceMorning(
 
   if (event.type === 'easier') {
     if (session.currentStep === 'move') {
-      return stamp(session, now, { seatedMovement: true, helpText: MOVE_SUBSTEPS[session.currentSubstep]?.seated ?? COPY.helpMove });
+      const seated =
+        MOVE_SUBSTEPS[session.currentSubstep]?.seated ??
+        'Stay near the door if you need to. A minute of fresh air is enough.';
+      return stamp(session, now, { seatedMovement: true, helpText: seated });
     }
     if (session.currentStep === 'brush') {
       return stamp(session, now, { helpText: COPY.helpBrush });
@@ -653,9 +748,23 @@ export function reduceMorning(
   return session;
 }
 
+function stepFromData(session: MorningSession): { title: string; command: string } | null {
+  const def = getRuntimeRoutine('morning');
+  const steps = session.shorter ? def.shorterSteps : def.steps;
+  const remote = steps.find((s) => s.id === session.currentStep);
+  if (!remote) return null;
+  return { title: remote.title, command: remote.command };
+}
+
+export function currentStepTitle(session: MorningSession): string {
+  return stepFromData(session)?.title ?? session.currentStep;
+}
+
 export function currentCommand(session: MorningSession): string {
   if (session.currentStep === 'settle') {
-    return session.helpText === COPY.settleStopped ? COPY.settleStopped : COPY.settleGuide;
+    if (session.helpText === COPY.settleStopped) return COPY.settleStopped;
+    const fromData = stepFromData(session)?.command;
+    if (fromData) return fromData;
   }
   if (session.currentStep === 'task') {
     const task = session.selectedFirstTask ?? fallbackFirstTask();
@@ -668,19 +777,31 @@ export function currentCommand(session: MorningSession): string {
     if (session.currentStep === 'move' && session.seatedMovement) return item.seated ?? item.command;
     return item.command;
   }
-  const def = getRuntimeRoutine('morning');
-  const steps = session.shorter ? def.shorterSteps : def.steps;
-  const remote = steps.find((s) => s.id === session.currentStep);
+  const remote = stepFromData(session);
   if (remote?.command) return remote.command;
-  if (session.currentStep === 'water') return COPY.water;
   return remote?.title ?? '';
 }
 
 export function currentSubtext(session: MorningSession): string | null {
   if (session.helpText) return session.helpText;
-  if (session.currentStep === 'water') return COPY.waterSub;
   if (session.currentStep === 'task') return session.selectedFirstTask?.taskTitle ?? COPY.fallbackTaskTitle;
   return null;
+}
+
+export function progressMeta(session: MorningSession): { index: number; total: number; label: string } {
+  const order = orderOf(session);
+  const total = Math.max(1, order.length);
+  const index = Math.max(0, order.indexOf(session.currentStep));
+  const display = Math.min(index + 1, total);
+  return { index: display, total, label: COPY.stepOf(display, total) };
+}
+
+export function stepProgressRatio(session: MorningSession): number {
+  const safe = normalizeMorningSession(session);
+  const planned = plannedSeconds(safe, safe.currentStep, safe.currentSubstep);
+  if (planned <= 0) return 0;
+  const elapsed = typeof safe.stepElapsedSeconds === 'number' ? safe.stepElapsedSeconds : 0;
+  return Math.max(0, Math.min(1, elapsed / planned));
 }
 
 export function stepRemainingSeconds(session: MorningSession): number {
@@ -724,7 +845,7 @@ export function primaryLabel(session: MorningSession): string {
 }
 
 export function isMorningTakeover(session: MorningSession | null): boolean {
-  return session?.status === 'ACTIVE' || session?.status === 'PAUSED';
+  return session?.status === 'ACTIVE' || session?.status === 'PAUSED' || session?.status === 'READY';
 }
 
 export function timeBudgetOk(): boolean {

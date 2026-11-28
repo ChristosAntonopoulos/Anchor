@@ -47,6 +47,14 @@ class NextActionResolverTest {
         assertEquals("Morning Mode", next.title)
         assertEquals("Continue morning", next.button)
         assertEquals(NextActionResolver.ROUTE_MORNING, next.route)
+        assertFalse(next.detail.contains("indoor", ignoreCase = true))
+    }
+
+    @Test
+    fun readyMorningShowsStart() {
+        val next = NextActionResolver.resolve(gate(MorningModeLogic.READY), at(7, 20), now(title = "Write"), null, athens)
+        assertEquals("Start morning", next.button)
+        assertEquals(NextActionResolver.ROUTE_MORNING, next.route)
     }
 
     @Test

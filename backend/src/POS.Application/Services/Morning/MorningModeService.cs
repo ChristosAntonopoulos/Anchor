@@ -161,7 +161,7 @@ public class MorningModeService
         try
         {
             var json = await _llm.CompleteJsonAsync(
-                "You help one adult start a quiet 30-minute indoor morning. Reply JSON {\"text\":\"...\"}. Maximum two short English sentences. Reduce difficulty. No pep talk.",
+                "You help one adult start a quiet morning routine. Reply JSON {\"text\":\"...\"}. Maximum two short English sentences. Reduce difficulty. No pep talk.",
                 "The user is stuck during a morning step. Make the next action smaller.",
                 JsonSerializer.Serialize(new { request.Step, request.Text, userId }),
                 ct);

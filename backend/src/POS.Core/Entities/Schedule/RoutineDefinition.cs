@@ -16,7 +16,7 @@ public class RoutineDefinition : DefinitionEntity
     public string Title { get; set; } = string.Empty;
 
     [BsonElement("startTime")]
-    public string StartTime { get; set; } = "07:00";
+    public string StartTime { get; set; } = "07:15";
 
     [BsonElement("endTime")]
     public string EndTime { get; set; } = "07:45";
