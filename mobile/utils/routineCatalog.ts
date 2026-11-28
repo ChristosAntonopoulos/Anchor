@@ -27,21 +27,21 @@ export interface UnifiedRoutineDef {
 export const MORNING_ROUTINE: UnifiedRoutineDef = {
   key: 'morning',
   title: 'Morning Routine',
-  startTime: '07:00',
-  endTime: '07:45',
+  startTime: '07:15',
+  endTime: '08:00',
   triggerHour: 7,
-  triggerMinute: 0,
-  totalSeconds: 1800,
+  triggerMinute: 15,
+  totalSeconds: 1320,
   steps: [
-    { id: 'water', title: 'Drink water', seconds: 120, command: 'Open curtains if you want. Drink a glass of water.' },
-    { id: 'move', title: 'Light movement', seconds: 300, command: 'Gentle indoor movement: march, shoulders, a few stands, stretch.' },
-    { id: 'brush', title: 'Brush / hygiene', seconds: 240, command: 'Brush teeth and a quick wash.' },
-    { id: 'settle', title: 'Short settle', seconds: 780, command: 'Sit quietly. Soft breath. When the mind wanders, come back.' },
-    { id: 'task', title: 'First work task', seconds: 360, command: "Do only the first physical move of today's first task." },
+    { id: 'water', title: 'Drink water', seconds: 120, command: "A glass of water. That's it." },
+    { id: 'move', title: 'Go outside', seconds: 300, command: 'Step outside for a few minutes. Phone stays in.' },
+    { id: 'brush', title: 'Freshen up', seconds: 240, command: 'Teeth and a splash of cold water.' },
+    { id: 'settle', title: 'Short settle ~5 min', seconds: 300, command: 'Sit. A few slow breaths.' },
+    { id: 'task', title: 'One tiny step', seconds: 360, command: 'Pick one small thing and start it.' },
   ],
   shorterSteps: [
-    { id: 'water', title: 'Drink water', seconds: 120, command: 'Drink a glass of water.' },
-    { id: 'task', title: 'First work task', seconds: 360, command: 'Do only the first physical move.' },
+    { id: 'water', title: 'Drink water', seconds: 120, command: "A glass of water. That's it." },
+    { id: 'task', title: 'One tiny step', seconds: 360, command: 'Pick one small thing and start it.' },
   ],
 };
 

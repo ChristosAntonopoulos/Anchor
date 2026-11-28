@@ -14,23 +14,23 @@ public static class RoutineCatalog
     public static readonly UnifiedRoutine Morning = new(
         Key: "morning",
         Title: MorningTitle,
-        StartTime: "07:00",
-        EndTime: "07:45",
+        StartTime: "07:15",
+        EndTime: "08:00",
         TriggerHour: 7,
-        TriggerMinute: 0,
-        TotalSeconds: 1800,
+        TriggerMinute: 15,
+        TotalSeconds: 1320,
         Steps:
         [
-            new RoutineStep("water", "Drink water", 120, "Open curtains if you want. Drink a glass of water."),
-            new RoutineStep("move", "Light movement", 300, "Gentle indoor movement: march, shoulders, a few stands, stretch."),
-            new RoutineStep("brush", "Brush / hygiene", 240, "Brush teeth and a quick wash."),
-            new RoutineStep("settle", "Short settle", 780, "Sit quietly. Soft breath. When the mind wanders, come back."),
-            new RoutineStep("task", "First work task", 360, "Do only the first physical move of today's first task."),
+            new RoutineStep("water", "Drink water", 120, "A glass of water. That's it."),
+            new RoutineStep("move", "Go outside", 300, "Step outside for a few minutes. Phone stays in."),
+            new RoutineStep("brush", "Freshen up", 240, "Teeth and a splash of cold water."),
+            new RoutineStep("settle", "Short settle ~5 min", 300, "Sit. A few slow breaths."),
+            new RoutineStep("task", "One tiny step", 360, "Pick one small thing and start it."),
         ],
         ShorterSteps:
         [
-            new RoutineStep("water", "Drink water", 120, "Drink a glass of water."),
-            new RoutineStep("task", "First work task", 360, "Do only the first physical move."),
+            new RoutineStep("water", "Drink water", 120, "A glass of water. That's it."),
+            new RoutineStep("task", "One tiny step", 360, "Pick one small thing and start it."),
         ]);
 
     public static readonly UnifiedRoutine Night = new(

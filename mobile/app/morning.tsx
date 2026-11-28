@@ -1,21 +1,25 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing, typography } from '../constants/designTokens';
 import { MorningBreath } from '../components/morning/MorningBreath';
+import { MorningProgressRing } from '../components/morning/MorningProgressRing';
+import { MorningStepDots } from '../components/morning/MorningStepDots';
 import { useMorningModeStore } from '../store/useMorningModeStore';
 import { useTaskStore } from '../store/useTaskStore';
 import {
   COPY,
   STEP_SECONDS,
   currentCommand,
+  currentStepTitle,
   currentSubtext,
   formatClock,
   formatMorningTriggerLabel,
-  getMorningTotalSeconds,
   primaryLabel,
+  progressMeta,
+  stepProgressRatio,
   stepRemainingSeconds,
 } from '../utils/morningMode';
 import {
@@ -27,6 +31,11 @@ import {
   stopMorningSpeech,
 } from '../services/morningModeNative';
 import { getRuntimeStepSeconds } from '../utils/routineRuntime';
+import {
+  hydrateMorningTtsPreference,
+  isMorningTtsEnabled,
+  setMorningTtsEnabled,
+} from '../utils/morningTtsPreference';
 
 export default function MorningScreen() {
   const router = useRouter();
@@ -37,14 +46,16 @@ export default function MorningScreen() {
   const askHelp = useMorningModeStore((s) => s.askHelp);
   const fetchTasks = useTaskStore((s) => s.fetchTasks);
   const prepared = useRef(false);
+  const [ttsEnabled, setTtsEnabled] = useState(false);
 
   useEffect(() => {
     void hydrate();
     void fetchTasks();
     void enterMorningImmersive();
+    void hydrateMorningTtsPreference().then((on) => setTtsEnabled(on));
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       const status = useMorningModeStore.getState().session.status;
-      if (status === 'NOT_DUE' || status === 'WAITING_FOR_FIRST_UNLOCK') {
+      if (status === 'NOT_DUE' || status === 'WAITING_FOR_FIRST_UNLOCK' || status === 'READY') {
         router.replace('/(tabs)');
         return true;
       }
@@ -56,7 +67,7 @@ export default function MorningScreen() {
       stopMorningSpeech();
       void exitMorningImmersive();
     };
-  }, [dispatch, fetchTasks, hydrate]);
+  }, [dispatch, fetchTasks, hydrate, router]);
 
   useEffect(() => {
     if (session.status !== 'ACTIVE') return;
@@ -86,11 +97,17 @@ export default function MorningScreen() {
   const settle = session.currentStep === 'settle' && session.helpText !== COPY.settleStopped;
   const primary = primaryLabel(session);
   const waiting = session.status === 'NOT_DUE' || session.status === 'WAITING_FOR_FIRST_UNLOCK';
+  const startGate = session.status === 'READY';
+  const winOffer = session.winOffer === true;
+  const progress = progressMeta(session);
+  const ringProgress = stepProgressRatio(session);
+  const stepTitle = currentStepTitle(session);
 
   useEffect(() => {
     if (session.status !== 'ACTIVE') return;
+    if (!isMorningTtsEnabled()) return;
     speakMorning(command);
-  }, [command, session.status]);
+  }, [command, session.status, ttsEnabled]);
 
   const onPrimary = () => {
     if (session.status === 'PAUSED' && session.currentStep !== 'settle') {
@@ -106,6 +123,13 @@ export default function MorningScreen() {
       return;
     }
     dispatch({ type: 'ready' });
+  };
+
+  const toggleVoice = () => {
+    const next = !ttsEnabled;
+    setTtsEnabled(next);
+    void setMorningTtsEnabled(next);
+    if (!next) stopMorningSpeech();
   };
 
   if (waiting) {
@@ -126,21 +150,75 @@ export default function MorningScreen() {
     );
   }
 
+  if (startGate) {
+    return (
+      <View style={styles.root}>
+        <StatusBar hidden />
+        <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+          <View style={styles.top}>
+            <Text style={styles.kicker}>{COPY.title}</Text>
+            <Pressable onPress={toggleVoice} hitSlop={12}>
+              <Text style={styles.voiceToggle}>{ttsEnabled ? COPY.voiceOn : COPY.voiceOff}</Text>
+            </Pressable>
+          </View>
+          <View style={styles.center}>
+            <Text style={styles.greeting}>{COPY.startGreeting}</Text>
+            <Text style={styles.promise}>{COPY.startPromise}</Text>
+          </View>
+          <View style={styles.actions}>
+            <Pressable style={styles.primary} onPress={() => dispatch({ type: 'begin', shorter: true })}>
+              <Text style={styles.primaryText}>{COPY.startPrimary}</Text>
+            </Pressable>
+            <Pressable style={styles.secondaryBtn} onPress={() => dispatch({ type: 'begin', shorter: false })}>
+              <Text style={styles.secondaryText}>{COPY.startFull}</Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
+      </View>
+    );
+  }
+
+  if (winOffer) {
+    return (
+      <View style={styles.root}>
+        <StatusBar hidden />
+        <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+          <View style={styles.top}>
+            <Text style={styles.kicker}>{COPY.title}</Text>
+          </View>
+          <View style={styles.center}>
+            <Text style={styles.greeting}>{COPY.winTitle}</Text>
+            <Text style={styles.promise}>{COPY.winPrompt}</Text>
+          </View>
+          <View style={styles.actions}>
+            <Pressable style={styles.primary} onPress={() => dispatch({ type: 'continueAfterWin' })}>
+              <Text style={styles.primaryText}>{COPY.winContinue}</Text>
+            </Pressable>
+            <Pressable style={styles.secondaryBtn} onPress={() => dispatch({ type: 'finishAfterWin' })}>
+              <Text style={styles.secondaryText}>{COPY.winDone}</Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.root}>
       <StatusBar hidden />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.top}>
-          <Text style={styles.kicker}>{COPY.title}</Text>
-          <Text style={styles.total}>
-            {formatClock(session.sessionElapsedSeconds)} / {formatClock(getMorningTotalSeconds())}
-          </Text>
+          <MorningStepDots index={progress.index} total={progress.total} label={progress.label} />
+          <Pressable onPress={toggleVoice} hitSlop={12}>
+            <Text style={styles.voiceToggle}>{ttsEnabled ? COPY.voiceOn : COPY.voiceOff}</Text>
+          </Pressable>
         </View>
 
         {settle ? (
           <View style={styles.center}>
-            <Text style={styles.medTitle}>{COPY.settleTitle}</Text>
-            <Text style={styles.medClock}>{formatClock(remaining)}</Text>
+            <Text style={styles.medTitle}>{stepTitle}</Text>
+            <MorningProgressRing progress={ringProgress} label={formatClock(remaining)} />
+            <Text style={styles.command}>{command}</Text>
             <MorningBreath enabled={session.breathingEnabled} />
             <Pressable onPress={() => dispatch({ type: 'pause' })} hitSlop={16}>
               <Text style={styles.ghost}>{session.status === 'PAUSED' ? COPY.resume : COPY.pause}</Text>
@@ -148,7 +226,8 @@ export default function MorningScreen() {
           </View>
         ) : (
           <View style={styles.center}>
-            <Text style={styles.stepClock}>{formatClock(remaining)}</Text>
+            <MorningProgressRing progress={ringProgress} label={formatClock(remaining)} />
+            <Text style={styles.stepTitle}>{stepTitle}</Text>
             <Text style={styles.command}>{command}</Text>
             {sub ? <Text style={styles.sub}>{sub}</Text> : null}
             {session.currentStep === 'settle' && session.helpText === COPY.settleStopped ? (
@@ -246,7 +325,10 @@ const styles = StyleSheet.create({
   },
   top: {
     paddingTop: spacing.m,
-    gap: 4,
+    gap: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   kicker: {
     color: colors.textMuted,
@@ -254,43 +336,57 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: typography.fontWeight.semibold,
   },
-  total: {
-    color: colors.textSecondary,
-    fontSize: 16,
+  voiceToggle: {
+    color: colors.textMuted,
+    fontSize: 13,
   },
   center: {
     flex: 1,
     justifyContent: 'center',
+    alignItems: 'center',
     gap: spacing.m,
   },
-  stepClock: {
+  greeting: {
+    color: colors.textPrimary,
+    fontSize: 40,
+    lineHeight: 48,
+    fontWeight: typography.fontWeight.semibold,
+    textAlign: 'center',
+  },
+  promise: {
+    color: colors.textSecondary,
+    fontSize: 22,
+    lineHeight: 30,
+    textAlign: 'center',
+  },
+  stepTitle: {
     color: colors.textMuted,
-    fontSize: 18,
+    fontSize: 15,
+    letterSpacing: 0.5,
+    textAlign: 'center',
   },
   command: {
     color: colors.textPrimary,
-    fontSize: 34,
-    lineHeight: 42,
+    fontSize: 28,
+    lineHeight: 36,
     fontWeight: typography.fontWeight.semibold,
+    textAlign: 'center',
   },
   sub: {
     color: colors.textSecondary,
-    fontSize: 18,
-    lineHeight: 26,
+    fontSize: 17,
+    lineHeight: 24,
+    textAlign: 'center',
   },
   medTitle: {
     color: colors.textSecondary,
     fontSize: 18,
     letterSpacing: 1,
   },
-  medClock: {
-    color: colors.textPrimary,
-    fontSize: 72,
-    fontWeight: typography.fontWeight.semibold,
-  },
   actions: {
     gap: spacing.m,
     paddingBottom: spacing.m,
+    width: '100%',
   },
   primary: {
     backgroundColor: colors.primary,
@@ -307,18 +403,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.m,
+    justifyContent: 'center',
   },
   ghost: {
     color: colors.textMuted,
     fontSize: 16,
   },
   secondaryBtn: {
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     borderRadius: 12,
-    paddingHorizontal: spacing.m,
-    paddingVertical: spacing.s,
+    paddingHorizontal: spacing.l,
+    paddingVertical: spacing.m,
+    minWidth: '70%',
+    alignItems: 'center',
   },
   secondaryText: {
     color: colors.textSecondary,
@@ -327,13 +426,14 @@ const styles = StyleSheet.create({
   confirm: {
     gap: spacing.s,
     paddingBottom: spacing.s,
+    alignItems: 'center',
   },
   danger: {
     color: colors.danger,
     fontSize: 16,
   },
   endWrap: {
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
     paddingVertical: spacing.s,
   },
   end: {

@@ -11,6 +11,7 @@ object MorningModeStore {
     private const val KEY_PIN = "pinEnabled"
     private const val KEY_TRIGGER_HOUR = "triggerHour"
     private const val KEY_TRIGGER_MINUTE = "triggerMinute"
+    private const val KEY_TTS = "ttsEnabled"
 
     fun applyStoredTrigger(context: Context) {
         val prefs = prefs(context)
@@ -119,6 +120,15 @@ object MorningModeStore {
     fun setPinEnabled(context: Context, enabled: Boolean) {
         val current = gate(context) ?: MorningModeLogic.waiting(System.currentTimeMillis())
         saveGate(context, current.copy(pinEnabled = enabled))
+    }
+
+    /** Voice guidance off by default. */
+    fun ttsEnabled(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_TTS, false)
+    }
+
+    fun setTtsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TTS, enabled).apply()
     }
 
     private fun prefs(context: Context) =

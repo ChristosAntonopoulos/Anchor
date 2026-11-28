@@ -65,14 +65,9 @@ public static class RoutineDtoMapper
             ["breathingEnabled"] = true,
             ["shorter"] = false,
             ["settleActualSeconds"] = null,
-            // Morning immersive timers require brush substeps; omit → client crash on brush.
-            ["brush"] = mode == "morning"
-                ? new object[]
-                {
-                    new { id = "teeth", seconds = 120, command = "Brush your teeth." },
-                    new { id = "wash", seconds = 120, command = "Quick wash of face and hands." },
-                }
-                : Array.Empty<object>(),
+            // Brush is a single timed block from routine data (empty substeps = step seconds).
+            ["brush"] = Array.Empty<object>(),
+            ["winOffer"] = false,
         };
 
         return JsonSerializer.SerializeToElement(payload);
@@ -95,16 +90,15 @@ public static class RoutineDtoMapper
             return session;
         }
 
+        // Missing brush → empty array (single timed step). Do not invent hygiene substeps.
         if (!map.TryGetValue("brush", out var brushEl) ||
-            brushEl.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ||
-            (brushEl.ValueKind == JsonValueKind.Array && brushEl.GetArrayLength() == 0))
+            brushEl.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
         {
-            map["brush"] = JsonSerializer.SerializeToElement(new object[]
-            {
-                new { id = "teeth", seconds = 120, command = "Brush your teeth." },
-                new { id = "wash", seconds = 120, command = "Quick wash of face and hands." },
-            });
+            map["brush"] = JsonSerializer.SerializeToElement(Array.Empty<object>());
         }
+
+        if (!map.ContainsKey("winOffer") || map["winOffer"].ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            map["winOffer"] = JsonSerializer.SerializeToElement(false);
 
         if (!map.ContainsKey("completedSteps") || map["completedSteps"].ValueKind != JsonValueKind.Array)
             map["completedSteps"] = JsonSerializer.SerializeToElement(Array.Empty<string>());

@@ -10,10 +10,17 @@ import { useCheckInStore } from '../../store/useCheckInStore';
 import { useExecutionStore } from '../../store/useExecutionStore';
 import { ExecutionProfileCard } from '../../components/execution/ExecutionProfileCard';
 import { hasLauncherModule, previewHome, useAsHome } from '../../services/launcherNative';
+import {
+  hydrateMorningTtsPreference,
+  isMorningTtsEnabled,
+  setMorningTtsEnabled,
+} from '../../utils/morningTtsPreference';
+import { stopMorningSpeech } from '../../services/morningModeNative';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [morningVoice, setMorningVoice] = useState(false);
   const usePreviousEntries = useCheckInStore((state) => state.usePreviousEntries);
   const profile = useExecutionStore((state) => state.profile);
   const fetchProfile = useExecutionStore((state) => state.fetchProfile);
@@ -23,6 +30,7 @@ export default function SettingsScreen() {
 
   useEffect(() => {
     void fetchProfile();
+    void hydrateMorningTtsPreference().then(() => setMorningVoice(isMorningTtsEnabled()));
   }, [fetchProfile]);
 
   return (
@@ -156,6 +164,36 @@ export default function SettingsScreen() {
                 </Pressable>
               </View>
             ) : null}
+
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Morning Mode</Text>
+              <View style={styles.settingItem}>
+                <LinearGradient
+                  colors={[colors.surface, colors.surface]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.settingCard}
+                >
+                  <View style={styles.settingContent}>
+                    <Text style={styles.settingLabel}>Voice guidance</Text>
+                    <Text style={styles.settingDescription}>
+                      Off by default. When on, Morning Mode can speak each step aloud.
+                    </Text>
+                  </View>
+                  <Switch
+                    value={morningVoice}
+                    onValueChange={(value) => {
+                      setMorningVoice(value);
+                      void setMorningTtsEnabled(value);
+                      if (!value) stopMorningSpeech();
+                    }}
+                    trackColor={{ false: colors.border, true: colors.primary }}
+                    thumbColor={colors.surface}
+                    accessibilityLabel="Morning Mode voice guidance"
+                  />
+                </LinearGradient>
+              </View>
+            </View>
 
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Focus</Text>
