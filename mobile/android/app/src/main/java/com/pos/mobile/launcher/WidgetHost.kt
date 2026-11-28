@@ -49,6 +49,7 @@ class WidgetHost(
         subscriptions.clear()
         providers.values.forEach { provider ->
             (provider as? K8sStatusProvider)?.stopPolling()
+            (provider as? OkxStatusProvider)?.stopPolling()
         }
         providers.clear()
     }

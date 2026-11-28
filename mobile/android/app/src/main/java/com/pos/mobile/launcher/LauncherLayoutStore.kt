@@ -7,7 +7,7 @@ import java.io.File
 import java.util.UUID
 
 object LauncherLayoutStore {
-    const val SCHEMA = 3
+    const val SCHEMA = 4
     private const val FILE = "launcher_layout.json"
 
     fun load(context: Context): LauncherLayout {
@@ -49,6 +49,7 @@ object LauncherLayoutStore {
                 WidgetInstance("home-today", WidgetRegistry.TODAY, WidgetPlacement.HOME, 1),
                 WidgetInstance("dev-pipeline", WidgetRegistry.PIPELINE, WidgetPlacement.DEVELOPER, 0),
                 WidgetInstance("dev-cluster", WidgetRegistry.CLUSTER, WidgetPlacement.DEVELOPER, 1),
+                WidgetInstance("dev-okx", WidgetRegistry.OKX_ACCOUNT, WidgetPlacement.DEVELOPER, 2),
             ),
             favorites = emptyList(),
             sawFavoritesPrompt = false,
@@ -100,7 +101,7 @@ object LauncherLayoutStore {
         ).capped()
     }
 
-    /** Keep Pipeline then Cluster on Developer; insert if missing. */
+    /** Keep Pipeline, Cluster, then OKX on Developer; insert if missing. */
     private fun ensureDeveloperDefaults(widgets: List<WidgetInstance>): List<WidgetInstance> {
         val home = widgets.filter { it.placement == WidgetPlacement.HOME }
         val developer = widgets.filter { it.placement == WidgetPlacement.DEVELOPER }.toMutableList()
@@ -111,10 +112,13 @@ object LauncherLayoutStore {
         }
         val pipeline = takeOrCreate(WidgetRegistry.PIPELINE, "dev-pipeline")
         val cluster = takeOrCreate(WidgetRegistry.CLUSTER, "dev-cluster")
+        val okx = takeOrCreate(WidgetRegistry.OKX_ACCOUNT, "dev-okx")
         val rest = developer.filterNot {
-            it.typeId == WidgetRegistry.PIPELINE || it.typeId == WidgetRegistry.CLUSTER
+            it.typeId == WidgetRegistry.PIPELINE ||
+                it.typeId == WidgetRegistry.CLUSTER ||
+                it.typeId == WidgetRegistry.OKX_ACCOUNT
         }
-        val ordered = listOf(pipeline, cluster) + rest
+        val ordered = listOf(pipeline, cluster, okx) + rest
         return home + ordered.mapIndexed { index, widget -> widget.copy(order = index) }
     }
 }
