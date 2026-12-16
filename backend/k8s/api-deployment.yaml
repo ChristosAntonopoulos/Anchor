@@ -68,6 +68,18 @@ spec:
             configMapKeyRef:
               name: pos-api-config
               key: AnchorApi__RequireKey
+        - name: DesktopDevice__Key
+          valueFrom:
+            secretKeyRef:
+              name: pos-api-secrets
+              key: DesktopDevice__Key
+              optional: true
+        - name: DesktopDevice__RequireKey
+          valueFrom:
+            secretKeyRef:
+              name: pos-api-secrets
+              key: DesktopDevice__RequireKey
+              optional: true
         - name: BotSystem__BaseUrl
           valueFrom:
             configMapKeyRef:

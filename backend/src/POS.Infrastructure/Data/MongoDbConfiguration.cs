@@ -316,12 +316,23 @@ public static class MongoDbConfiguration
                 new CreateIndexOptions { Unique = true }));
 
         var appUsageDays = database.GetCollection<POS.Core.Entities.PhoneLock.AppUsageDay>("appUsageDays");
+        // Drop legacy unique (userId, localDate) so per-device rows can coexist. Ignore if absent.
+        try
+        {
+            appUsageDays.Indexes.DropOne("UserId_1_LocalDate_1");
+        }
+        catch
+        {
+            // Index may already be the per-device shape or named differently.
+        }
+
         appUsageDays.Indexes.CreateOne(
             new CreateIndexModel<POS.Core.Entities.PhoneLock.AppUsageDay>(
                 Builders<POS.Core.Entities.PhoneLock.AppUsageDay>.IndexKeys
                     .Ascending(x => x.UserId)
-                    .Ascending(x => x.LocalDate),
-                new CreateIndexOptions { Unique = true }));
+                    .Ascending(x => x.LocalDate)
+                    .Ascending(x => x.DeviceId),
+                new CreateIndexOptions { Unique = true, Name = "UserId_1_LocalDate_1_DeviceId_1" }));
 
         var phoneLockKeys = database.GetCollection<POS.Core.Entities.PhoneLock.PhoneLockKey>("phoneLockKeys");
         phoneLockKeys.Indexes.CreateOne(

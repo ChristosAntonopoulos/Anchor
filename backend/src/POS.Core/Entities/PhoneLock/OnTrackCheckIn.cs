@@ -25,4 +25,10 @@ public class OnTrackCheckIn : EntityBase
 
     [BsonElement("triggeredLock")]
     public bool TriggeredLock { get; set; }
+
+    [BsonElement("deviceId")]
+    public string DeviceId { get; set; } = string.Empty;
+
+    [BsonElement("platform")]
+    public string Platform { get; set; } = string.Empty;
 }
