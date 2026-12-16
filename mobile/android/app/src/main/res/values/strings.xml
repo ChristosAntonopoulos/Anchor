@@ -105,4 +105,14 @@
   <string name="night_channel_description">First unlock after 22:00</string>
   <string name="night_notification_title">Night Mode</string>
   <string name="night_notification_body">Dim the lights. Let\'s close out the day.</string>
+
+  <string name="hardcore_lock_accessibility_desc">Anchor Phone Lock watches which app is open so calls-only mode can bring you back to Anchor when a blocked app opens. It does not read passwords or message text.</string>
+  <string name="hardcore_lock_title">Phone locked</string>
+  <string name="hardcore_lock_open_phone">Open Phone</string>
+  <string name="hardcore_lock_emergency">Emergency escape</string>
+  <string name="on_track_title">On track?</string>
+  <string name="on_track_yes">Yes</string>
+  <string name="on_track_no">No</string>
+  <string name="on_track_channel_name">On-track check-ins</string>
+  <string name="on_track_channel_description">Short chime during focus hours</string>
 </resources>

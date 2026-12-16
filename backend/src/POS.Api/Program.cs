@@ -138,6 +138,7 @@ builder.Services.AddHttpClient<ExpoPushSender>(client =>
     client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json");
 });
 builder.Services.AddScoped<POS.Application.Services.PhoneUnlock.PhoneUnlockService>();
+builder.Services.AddScoped<POS.Application.Services.PhoneLock.PhoneLockService>();
 builder.Services.Configure<AnchorApiOptions>(options =>
 {
     builder.Configuration.GetSection(AnchorApiOptions.SectionName).Bind(options);

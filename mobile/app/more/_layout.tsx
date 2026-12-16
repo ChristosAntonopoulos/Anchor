@@ -53,6 +53,12 @@ export default function MoreLayout() {
         }}
       />
       <Stack.Screen
+        name="phone-lock"
+        options={{
+          title: 'Phone Lock',
+        }}
+      />
+      <Stack.Screen
         name="meals"
         options={{
           headerShown: false,
