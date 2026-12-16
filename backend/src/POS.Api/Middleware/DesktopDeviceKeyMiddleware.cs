@@ -62,10 +62,10 @@ public class DesktopDeviceKeyMiddleware
     {
         var path = request.Path.Value ?? string.Empty;
 
-        // Public desktop installer metadata + download (mirrors APK release GETs).
-        if (HttpMethods.IsGet(request.Method)
-            && (path.Equals("/api/desktop/release", StringComparison.OrdinalIgnoreCase)
-                || path.Equals("/api/desktop/release/download", StringComparison.OrdinalIgnoreCase)))
+        // Public installer metadata + download; publish uses X-Release-Token (same as APK).
+        if (path.Equals("/api/desktop/release", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/api/desktop/release/download", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/desktop/release/", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
