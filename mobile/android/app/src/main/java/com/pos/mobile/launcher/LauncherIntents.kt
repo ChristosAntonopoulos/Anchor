@@ -16,12 +16,24 @@ object LauncherIntents {
     const val EXTRA_FROM_UNLOCK = "fromUnlock"
     /** Open Anchor’s simple open-apps list (not system Recents cards). */
     const val EXTRA_OPEN_RECENTS = "openRecents"
+    /** Open Edit Home overlay on the launcher. */
+    const val EXTRA_OPEN_EDIT = "openEdit"
     const val REQUEST_HOME_ROLE = 7101
 
     fun preview(context: Context) {
         context.startActivity(
             Intent(context, HomeActivity::class.java).apply {
                 putExtra(EXTRA_PREVIEW, true)
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        )
+    }
+
+    fun openEditHome(context: Context) {
+        context.startActivity(
+            Intent(context, HomeActivity::class.java).apply {
+                putExtra(EXTRA_PREVIEW, true)
+                putExtra(EXTRA_OPEN_EDIT, true)
                 if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         )
