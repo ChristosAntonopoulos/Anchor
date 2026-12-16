@@ -7,11 +7,16 @@ type Native = {
   openUsageAccessSettings(): Promise<boolean>;
   openOverlaySettings(): Promise<boolean>;
   openNotificationSettings(): Promise<boolean>;
+  openNotificationPolicySettings?(): Promise<boolean>;
+  openWriteSettings?(): Promise<boolean>;
   syncFromApi(): Promise<{ ok: boolean; lockActive: boolean; enabled: boolean }>;
   startInstantLock(minutes: number, reason?: string): Promise<boolean>;
   unlockWithCode(code?: string): Promise<boolean>;
   apiUnlockOverride(): Promise<boolean>;
   updateConfig(json: Record<string, unknown>): Promise<boolean>;
+  startFocus(minutes: number): Promise<boolean>;
+  endFocus(finishedNote?: string): Promise<boolean>;
+  openScanKey(purpose?: string): Promise<boolean>;
   getCachedStatus(): Promise<{
     enabled: boolean;
     strictMode: boolean;
@@ -60,6 +65,14 @@ export async function openPhoneLockNotificationSettings(): Promise<void> {
   await native?.openNotificationSettings();
 }
 
+export async function openPhoneLockNotificationPolicySettings(): Promise<void> {
+  await native?.openNotificationPolicySettings?.();
+}
+
+export async function openPhoneLockWriteSettings(): Promise<void> {
+  await native?.openWriteSettings?.();
+}
+
 export async function syncPhoneLockFromApi() {
   return native?.syncFromApi() ?? { ok: false, lockActive: false, enabled: false };
 }
@@ -78,4 +91,16 @@ export async function apiUnlockPhoneLockOverride() {
 
 export async function pushPhoneLockConfig(patch: Record<string, unknown>) {
   return native?.updateConfig(patch) ?? false;
+}
+
+export async function startNativeFocus(minutes: number) {
+  return native?.startFocus(minutes) ?? false;
+}
+
+export async function endNativeFocus(finishedNote?: string) {
+  return native?.endFocus(finishedNote) ?? false;
+}
+
+export async function openNativeScanKey(purpose: string = 'unlock') {
+  return native?.openScanKey(purpose) ?? false;
 }

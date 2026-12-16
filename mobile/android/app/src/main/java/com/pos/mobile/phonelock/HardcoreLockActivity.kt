@@ -1,11 +1,13 @@
 package com.pos.mobile.phonelock
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
@@ -49,6 +51,14 @@ class HardcoreLockActivity : Activity() {
         // No casual dismiss
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ScanKeyActivity.REQUEST_SCAN && resultCode == RESULT_OK) {
+            finish()
+        }
+    }
+
     private fun bindUi() {
         val reasonOverride = intent.getStringExtra(EXTRA_REASON_OVERRIDE)
         val reason = reasonOverride ?: HardcoreLockPrefs.reason(this)
@@ -56,6 +66,7 @@ class HardcoreLockActivity : Activity() {
         val remaining = HardcoreLockPrefs.remainingSeconds(this)
         val checklist = HardcoreLockPrefs.checklistRemaining(this)
         val titles = HardcoreLockPrefs.checklistTitles(this)
+        val physicalKey = HardcoreLockPrefs.isPhysicalKeyEnabled(this)
 
         findViewById<TextView>(R.id.lockReason).text = reason
         val detail = buildString {
@@ -79,10 +90,27 @@ class HardcoreLockActivity : Activity() {
             HardcoreLockEngine.openDialer(this)
         }
 
+        val scanBtn = findViewById<Button>(R.id.lockScanKey)
+        if (physicalKey) {
+            scanBtn.visibility = View.VISIBLE
+            scanBtn.setOnClickListener {
+                val intent = Intent(this, ScanKeyActivity::class.java).apply {
+                    putExtra(ScanKeyActivity.EXTRA_PURPOSE, ScanKeyActivity.PURPOSE_UNLOCK)
+                }
+                startActivityForResult(intent, ScanKeyActivity.REQUEST_SCAN)
+            }
+        } else {
+            scanBtn.visibility = View.GONE
+        }
+
         val holdBtn = findViewById<Button>(R.id.lockEscapeHold)
         val codeField = findViewById<EditText>(R.id.lockEscapeCode)
         val confirm = findViewById<Button>(R.id.lockEscapeConfirm)
         val holdSeconds = HardcoreLockPrefs.holdSeconds(this).coerceIn(3, 60)
+        val escapeAllowed = !physicalKey || HardcoreLockPrefs.allowEmergencyEscape(this)
+        holdBtn.visibility = if (escapeAllowed) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.lockEscapeHint).visibility =
+            if (escapeAllowed) View.VISIBLE else View.GONE
 
         holdBtn.setOnTouchListener { _, event ->
             when (event.actionMasked) {

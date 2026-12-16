@@ -13,7 +13,18 @@ public class PhoneLockConfigDto
     public List<DailyAppCapDto> DailyCaps { get; set; } = new();
     public string DailyCapResetTime { get; set; } = "04:00";
     public EmergencyEscapeDto Emergency { get; set; } = new();
+    public PhysicalKeySettingsDto PhysicalKey { get; set; } = new();
+    public CoolingOffSettingsDto CoolingOff { get; set; } = new();
+    public EmergencyPassSettingsDto EmergencyPass { get; set; } = new();
+    public MissionAlarmSettingsDto MissionAlarm { get; set; } = new();
+    public FocusSessionSettingsDto FocusSession { get; set; } = new();
+    public FrictionSettingsDto Friction { get; set; } = new();
+    public HabitPriceSettingsDto HabitPrice { get; set; } = new();
+    public WindDownSettingsDto WindDown { get; set; } = new();
     public ActiveLockDto? ActiveLock { get; set; }
+    public ActiveFocusDto? ActiveFocus { get; set; }
+    public List<PendingChangeDto> Pending { get; set; } = new();
+    public ConsequenceDto? TodayConsequence { get; set; }
 }
 
 public class AllowlistEntryDto
@@ -93,6 +104,21 @@ public class PhoneLockStatusDto
     public OnTrackSettingsDto OnTrack { get; set; } = new();
     public string LocalDate { get; set; } = string.Empty;
     public string Timezone { get; set; } = "Europe/Athens";
+    public PhysicalKeySettingsDto PhysicalKey { get; set; } = new();
+    public CoolingOffSettingsDto CoolingOff { get; set; } = new();
+    public EmergencyPassSettingsDto EmergencyPass { get; set; } = new();
+    public MissionAlarmSettingsDto MissionAlarm { get; set; } = new();
+    public FocusSessionSettingsDto FocusSession { get; set; } = new();
+    public FrictionSettingsDto Friction { get; set; } = new();
+    public HabitPriceSettingsDto HabitPrice { get; set; } = new();
+    public WindDownSettingsDto WindDown { get; set; } = new();
+    public ActiveFocusDto? ActiveFocus { get; set; }
+    public List<PendingChangeDto> Pending { get; set; } = new();
+    public ConsequenceDto? TodayConsequence { get; set; }
+    public DailyCountersDto? Counters { get; set; }
+    public MissionAlarmStatusDto? MissionAlarmStatus { get; set; }
+    public bool RequirePhysicalKeyForUnlock { get; set; }
+    public WindDownCapabilityDto? WindDownStatus { get; set; }
 }
 
 public class UpdatePhoneLockConfigRequest
@@ -107,6 +133,18 @@ public class UpdatePhoneLockConfigRequest
     public List<DailyAppCapDto>? DailyCaps { get; set; }
     public string? DailyCapResetTime { get; set; }
     public EmergencyEscapeDto? Emergency { get; set; }
+    public PhysicalKeySettingsDto? PhysicalKey { get; set; }
+    public CoolingOffSettingsDto? CoolingOff { get; set; }
+    public EmergencyPassSettingsDto? EmergencyPass { get; set; }
+    public MissionAlarmSettingsDto? MissionAlarm { get; set; }
+    public FocusSessionSettingsDto? FocusSession { get; set; }
+    public FrictionSettingsDto? Friction { get; set; }
+    public HabitPriceSettingsDto? HabitPrice { get; set; }
+    public WindDownSettingsDto? WindDown { get; set; }
+    /// <summary>Coordinator/API override: skip cooling-off and apply all fields now.</summary>
+    public bool OverrideCoolingOff { get; set; }
+    /// <summary>Physical key token when loosening while requireForLoosen is on.</summary>
+    public string? KeyToken { get; set; }
 }
 
 public class ManualLockRequest
@@ -122,6 +160,7 @@ public class ManualUnlockRequest
     public bool Override { get; set; } = true;
     public string? Code { get; set; }
     public string? Source { get; set; }
+    public string? KeyToken { get; set; }
 }
 
 public class UpsertAllowlistRequest

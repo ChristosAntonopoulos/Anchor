@@ -40,7 +40,8 @@ object HardcoreLockEngine {
     fun shouldBlock(context: Context, packageName: String?): Boolean {
         if (packageName.isNullOrBlank()) return false
         val pkg = packageName.lowercase()
-        if (!HardcoreLockPrefs.isLockActive(context) && !isCapLockedOnly(context, pkg)) {
+        val focusBlocks = HardcoreLockPrefs.isFocusActive(context)
+        if (!HardcoreLockPrefs.isLockActive(context) && !isCapLockedOnly(context, pkg) && !focusBlocks) {
             return false
         }
         if (isAlwaysAllowed(context, pkg)) return false
@@ -49,6 +50,7 @@ object HardcoreLockEngine {
         if (strict && isStrictBlocked(pkg)) return true
 
         if (isCapLockedOnly(context, pkg)) return true
+        if (focusBlocks) return true
         if (!HardcoreLockPrefs.isLockActive(context)) return false
 
         return !HardcoreLockPrefs.allowlist(context).contains(pkg)

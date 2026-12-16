@@ -12,92 +12,110 @@ public class PhoneLockService
 {
     private readonly MongoDbContext _context;
     private readonly UserDayClock _dayClock;
+    private readonly PhoneLockWave2Service _wave2;
     private readonly ILogger<PhoneLockService> _logger;
 
-    public PhoneLockService(MongoDbContext context, UserDayClock dayClock, ILogger<PhoneLockService> logger)
+    public PhoneLockService(
+        MongoDbContext context,
+        UserDayClock dayClock,
+        PhoneLockWave2Service wave2,
+        ILogger<PhoneLockService> logger)
     {
         _context = context;
         _dayClock = dayClock;
+        _wave2 = wave2;
         _logger = logger;
     }
 
     public async Task<PhoneLockConfigDto> GetConfigAsync(string userId, CancellationToken ct = default)
     {
         var config = await EnsureConfigAsync(userId, ct);
-        return ToDto(config);
+        await _wave2.ApplyDuePendingAsync(userId, config, ct);
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return await ToDtoAsync(config, userId, ct);
     }
 
-    public async Task<PhoneLockConfigDto> UpdateConfigAsync(
+    public async Task<ConfigUpdateResultDto> UpdateConfigAsync(
         string userId,
         UpdatePhoneLockConfigRequest request,
         CancellationToken ct = default)
     {
         var config = await EnsureConfigAsync(userId, ct);
-        if (request.Enabled.HasValue) config.Enabled = request.Enabled.Value;
-        if (request.StrictMode.HasValue) config.StrictMode = request.StrictMode.Value;
-        if (!string.IsNullOrWhiteSpace(request.Timezone)) config.Timezone = request.Timezone.Trim();
-        if (request.Allowlist != null)
+        await _wave2.ApplyDuePendingAsync(userId, config, ct);
+
+        var (immediate, loosen, immediateLabels, loosenLabels) =
+            await _wave2.SplitCoolingOffAsync(config, request);
+
+        if (loosen != null && loosenLabels.Count > 0)
         {
-            config.Allowlist = MergeAllowlist(request.Allowlist);
-        }
-        if (request.Bedtime != null)
-        {
-            config.Bedtime = MapWindow(request.Bedtime);
-        }
-        if (request.MorningUntilChecklist != null)
-        {
-            config.MorningUntilChecklist = new PhoneLockToggleSchedule
+            if (config.PhysicalKey.Enabled && config.PhysicalKey.RequireForLoosen && !request.OverrideCoolingOff)
             {
-                Enabled = request.MorningUntilChecklist.Enabled,
-                StartMinutes = request.MorningUntilChecklist.StartMinutes,
-                EndMinutes = request.MorningUntilChecklist.EndMinutes
-            };
+                await _wave2.EnsureKeyAllowedAsync(userId, config, request.KeyToken, "loosen", ct);
+            }
         }
-        if (request.OnTrack != null)
+
+        // Apply immediate (tightening / non-loosen) fields
+        PhoneLockConfigMapper.ApplyPatch(config, immediate, force: true);
+        if (immediate.Allowlist != null)
+            config.Allowlist = MergeAllowlist(immediate.Allowlist);
+
+        var queued = new List<PendingChangeDto>();
+        if (loosen != null && loosenLabels.Count > 0)
         {
-            config.OnTrack = MapOnTrack(request.OnTrack);
-        }
-        if (request.DailyCaps != null)
-        {
-            config.DailyCaps = request.DailyCaps.Select(MapCap).ToList();
-        }
-        if (!string.IsNullOrWhiteSpace(request.DailyCapResetTime))
-        {
-            config.DailyCapResetTime = request.DailyCapResetTime.Trim();
-        }
-        if (request.Emergency != null)
-        {
-            config.Emergency = new EmergencyEscapeSettings
-            {
-                HoldSeconds = Math.Clamp(request.Emergency.HoldSeconds, 3, 60),
-                Code = request.Emergency.Code?.Trim() ?? string.Empty
-            };
+            queued.Add(await _wave2.QueueLoosenAsync(userId, loosen, loosenLabels, config, ct));
         }
 
         config.UpdatedAt = DateTime.UtcNow;
         await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
-        _logger.LogInformation("Phone lock config updated for {UserId} enabled={Enabled}", userId, config.Enabled);
-        return ToDto(config);
+        _logger.LogInformation(
+            "Phone lock config updated for {UserId} enabled={Enabled} immediate={Immediate} queued={Queued}",
+            userId, config.Enabled, string.Join(',', immediateLabels), string.Join(',', loosenLabels));
+
+        var pending = await _wave2.ListPendingAsync(userId, ct);
+        return new ConfigUpdateResultDto
+        {
+            Config = await ToDtoAsync(config, userId, ct),
+            Pending = pending,
+            AppliedImmediately = immediateLabels,
+            QueuedLoosen = loosenLabels,
+            RequiresPhysicalKey = config.PhysicalKey.Enabled && config.PhysicalKey.RequireForLoosen
+        };
     }
 
     public async Task<PhoneLockStatusDto> GetStatusAsync(string userId, CancellationToken ct = default)
     {
         var config = await EnsureConfigAsync(userId, ct);
+        await _wave2.ApplyDuePendingAsync(userId, config, ct);
+        await _wave2.EvaluateHabitPriceAsync(userId, config, ct);
+
         var tz = await ResolveTzAsync(config, userId, ct);
         var localNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
         var localDate = CapLocalDate(localNow, config.DailyCapResetTime);
         var checklist = await GetChecklistAsync(userId, localNow.Date, ct);
+        var consequence = await _wave2.GetTodayConsequenceAsync(userId, config, ct);
         RefreshActiveLock(config, checklist.Remaining);
         if (config.Enabled)
         {
-            MaybeApplySchedules(config, localNow, checklist.Remaining);
+            MaybeApplySchedules(config, localNow, checklist.Remaining, consequence);
         }
 
-        var caps = await BuildUsageVsCapAsync(userId, config, localDate, ct);
+        // Emergency pass window expiry → re-lock bedtime/schedules on next pass
+        if (config.ActiveLock?.Source == "emergency_pass"
+            && config.ActiveLock.ManualOverrideUnlock
+            && config.ActiveLock.EndsAtUtc.HasValue
+            && config.ActiveLock.EndsAtUtc.Value <= DateTime.UtcNow)
+        {
+            config.ActiveLock.ManualOverrideUnlock = false;
+        }
+
+        var caps = await BuildUsageVsCapAsync(userId, config, localDate, consequence, ct);
         var capLocked = caps.Apps.Where(a => a.CapHit).Select(a => a.PackageName).ToList();
 
         var active = IsLockEffectivelyActive(config, checklist.Remaining);
         var remainingSeconds = RemainingSeconds(config.ActiveLock);
+        var pending = await _wave2.ListPendingAsync(userId, ct);
+        var counters = await _wave2.GetCountersAsync(userId, config, ct);
+        var mission = await _wave2.GetMissionAlarmStatusAsync(userId, config, ct);
 
         // Persist schedule-driven / expiry mutations only.
         await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
@@ -122,7 +140,22 @@ public class PhoneLockService
             },
             OnTrack = MapOnTrackDto(config.OnTrack),
             LocalDate = localDate,
-            Timezone = config.Timezone
+            Timezone = config.Timezone,
+            PhysicalKey = PhoneLockConfigMapper.MapPhysicalKey(config.PhysicalKey),
+            CoolingOff = PhoneLockConfigMapper.MapCoolingOff(config.CoolingOff),
+            EmergencyPass = PhoneLockConfigMapper.MapEmergencyPass(config.EmergencyPass),
+            MissionAlarm = PhoneLockConfigMapper.MapMissionAlarm(config.MissionAlarm),
+            FocusSession = PhoneLockConfigMapper.MapFocusSession(config.FocusSession),
+            Friction = PhoneLockConfigMapper.MapFriction(config.Friction),
+            HabitPrice = PhoneLockConfigMapper.MapHabitPrice(config.HabitPrice),
+            WindDown = PhoneLockConfigMapper.MapWindDown(config.WindDown),
+            ActiveFocus = config.ActiveFocus == null ? null : PhoneLockWave2Service.MapFocus(config.ActiveFocus),
+            Pending = pending,
+            TodayConsequence = consequence,
+            Counters = counters,
+            MissionAlarmStatus = mission,
+            RequirePhysicalKeyForUnlock = config.PhysicalKey.Enabled && config.PhysicalKey.RequireForUnlock,
+            WindDownStatus = _wave2.BuildWindDownStatus(config, localNow)
         };
     }
 
@@ -154,11 +187,40 @@ public class PhoneLockService
         CancellationToken ct = default)
     {
         var config = await EnsureConfigAsync(userId, ct);
-        var codeOk = string.IsNullOrEmpty(config.Emergency.Code)
-            || string.Equals(request.Code?.Trim(), config.Emergency.Code, StringComparison.Ordinal);
-        if (!request.Override && !codeOk)
+        var source = (request.Source ?? string.Empty).Trim().ToLowerInvariant();
+        var isCoordinatorOverride = request.Override && source is "api" or "api_override" or "coordinator";
+        var isPhysicalKey = !string.IsNullOrWhiteSpace(request.KeyToken)
+            || source is "physical_key" or "nfc" or "qr";
+        var isEmergencyPass = source == "emergency_pass";
+
+        if (config.PhysicalKey.Enabled
+            && config.PhysicalKey.RequireForUnlock
+            && !isCoordinatorOverride
+            && !isEmergencyPass)
         {
-            throw new InvalidOperationException("Emergency code required to unlock.");
+            if (isPhysicalKey)
+            {
+                await _wave2.EnsureKeyAllowedAsync(userId, config, request.KeyToken, "unlock", ct);
+            }
+            else if (!config.PhysicalKey.AllowEmergencyEscape)
+            {
+                throw new InvalidOperationException("Physical key required to unlock.");
+            }
+            else
+            {
+                // Bug-escape path: hold+code still allowed when AllowEmergencyEscape.
+                var codeOk = string.IsNullOrEmpty(config.Emergency.Code)
+                    || string.Equals(request.Code?.Trim(), config.Emergency.Code, StringComparison.Ordinal);
+                if (!request.Override && !codeOk)
+                    throw new InvalidOperationException("Physical key or emergency escape code required.");
+            }
+        }
+        else if (!request.Override)
+        {
+            var codeOk = string.IsNullOrEmpty(config.Emergency.Code)
+                || string.Equals(request.Code?.Trim(), config.Emergency.Code, StringComparison.Ordinal);
+            if (!codeOk)
+                throw new InvalidOperationException("Emergency code required to unlock.");
         }
 
         if (config.ActiveLock != null)
@@ -492,7 +554,8 @@ public class PhoneLockService
             new ReplaceOptions { IsUpsert = true },
             ct);
 
-        return await BuildUsageVsCapAsync(userId, config, localDate, ct);
+        var consequence = await _wave2.GetTodayConsequenceAsync(userId, config, ct);
+        return await BuildUsageVsCapAsync(userId, config, localDate, consequence, ct);
     }
 
     public async Task<UsageVsCapDto> GetUsageAsync(
@@ -506,13 +569,15 @@ public class PhoneLockService
         var date = string.IsNullOrWhiteSpace(localDate)
             ? CapLocalDate(localNow, config.DailyCapResetTime)
             : localDate.Trim();
-        return await BuildUsageVsCapAsync(userId, config, date, ct);
+        var consequence = await _wave2.GetTodayConsequenceAsync(userId, config, ct);
+        return await BuildUsageVsCapAsync(userId, config, date, consequence, ct);
     }
 
     private async Task<UsageVsCapDto> BuildUsageVsCapAsync(
         string userId,
         PhoneLockConfig config,
         string localDate,
+        ConsequenceDto? consequence,
         CancellationToken ct)
     {
         var day = await _context.AppUsageDays
@@ -525,16 +590,17 @@ public class PhoneLockService
         var apps = config.DailyCaps.Select(cap =>
         {
             used.TryGetValue(cap.PackageName, out var minutes);
-            var remaining = Math.Max(0, cap.MinutesPerDay - minutes);
+            var effective = PhoneLockWave2Service.EffectiveCapMinutes(cap.MinutesPerDay, consequence);
+            var remaining = Math.Max(0, effective - minutes);
             return new UsageCapRowDto
             {
                 CapId = cap.Id,
                 PackageName = cap.PackageName,
                 Label = cap.Label,
-                MinutesPerDay = cap.MinutesPerDay,
+                MinutesPerDay = effective,
                 UsedMinutes = Math.Round(minutes, 1),
                 RemainingMinutes = Math.Round(remaining, 1),
-                CapHit = minutes >= cap.MinutesPerDay
+                CapHit = minutes >= effective
             };
         }).ToList();
 
@@ -554,6 +620,7 @@ public class PhoneLockService
         if (existing != null)
         {
             EnsureAnchorNeverBlocked(existing);
+            EnsureWave2Defaults(existing);
             return existing;
         }
 
@@ -571,6 +638,14 @@ public class PhoneLockService
             DailyCaps = new(),
             DailyCapResetTime = "04:00",
             Emergency = PhoneLockDefaults.DefaultEmergency(),
+            PhysicalKey = PhoneLockDefaults.DefaultPhysicalKey(),
+            CoolingOff = PhoneLockDefaults.DefaultCoolingOff(),
+            EmergencyPass = PhoneLockDefaults.DefaultEmergencyPass(),
+            MissionAlarm = PhoneLockDefaults.DefaultMissionAlarm(),
+            FocusSession = PhoneLockDefaults.DefaultFocusSession(),
+            Friction = PhoneLockDefaults.DefaultFriction(),
+            HabitPrice = PhoneLockDefaults.DefaultHabitPrice(),
+            WindDown = PhoneLockDefaults.DefaultWindDown(),
             Timezone = "Europe/Athens"
         };
         await _context.PhoneLockConfigs.InsertOneAsync(created, cancellationToken: ct);
@@ -578,13 +653,18 @@ public class PhoneLockService
         return created;
     }
 
-    private void MaybeApplySchedules(PhoneLockConfig config, DateTime localNow, int checklistRemaining)
+    private void MaybeApplySchedules(
+        PhoneLockConfig config,
+        DateTime localNow,
+        int checklistRemaining,
+        ConsequenceDto? consequence)
     {
         var minutes = localNow.Hour * 60 + localNow.Minute;
         var day = (int)localNow.DayOfWeek;
+        var bedtimeStart = PhoneLockWave2Service.EffectiveBedtimeStart(config, consequence);
 
         var inBedtime = config.Bedtime.Enabled
-            && InWindow(minutes, config.Bedtime.StartMinutes, config.Bedtime.EndMinutes)
+            && InWindow(minutes, bedtimeStart, config.Bedtime.EndMinutes)
             && (config.Bedtime.ActiveDays.Count == 0 || config.Bedtime.ActiveDays.Contains(day));
         var inMorning = config.MorningUntilChecklist.Enabled
             && InWindow(minutes, config.MorningUntilChecklist.StartMinutes, config.MorningUntilChecklist.EndMinutes)
@@ -603,7 +683,8 @@ public class PhoneLockService
             }
         }
 
-        if (config.ActiveLock?.Active == true && config.ActiveLock.Source is "manual" or "on_track_miss" or "api")
+        if (config.ActiveLock?.Active == true
+            && config.ActiveLock.Source is "manual" or "on_track_miss" or "api" or "focus_session" or "focus_fail" or "pickup_cap")
         {
             return;
         }
@@ -770,6 +851,19 @@ public class PhoneLockService
         }
     }
 
+    private static void EnsureWave2Defaults(PhoneLockConfig config)
+    {
+        config.PhysicalKey ??= PhoneLockDefaults.DefaultPhysicalKey();
+        config.CoolingOff ??= PhoneLockDefaults.DefaultCoolingOff();
+        config.EmergencyPass ??= PhoneLockDefaults.DefaultEmergencyPass();
+        config.MissionAlarm ??= PhoneLockDefaults.DefaultMissionAlarm();
+        config.FocusSession ??= PhoneLockDefaults.DefaultFocusSession();
+        config.Friction ??= PhoneLockDefaults.DefaultFriction();
+        config.HabitPrice ??= PhoneLockDefaults.DefaultHabitPrice();
+        config.WindDown ??= PhoneLockDefaults.DefaultWindDown();
+        config.Friction.FrictionPackages ??= new();
+    }
+
     private static bool IsProtectedPackage(string packageName)
     {
         var p = packageName.ToLowerInvariant();
@@ -786,46 +880,68 @@ public class PhoneLockService
             || p.Contains("emergency");
     }
 
-    private static PhoneLockConfigDto ToDto(PhoneLockConfig config) => new()
+    private async Task<PhoneLockConfigDto> ToDtoAsync(PhoneLockConfig config, string userId, CancellationToken ct)
     {
-        Id = config.Id,
-        Enabled = config.Enabled,
-        StrictMode = config.StrictMode,
-        Timezone = config.Timezone,
-        Allowlist = config.Allowlist.Select(MapAllowlistDto).ToList(),
-        Bedtime = new ScheduleWindowDto
+        var pending = await _wave2.ListPendingAsync(userId, ct);
+        var consequence = await _wave2.GetTodayConsequenceAsync(userId, config, ct);
+        return new PhoneLockConfigDto
         {
-            Enabled = config.Bedtime.Enabled,
-            StartMinutes = config.Bedtime.StartMinutes,
-            EndMinutes = config.Bedtime.EndMinutes,
-            ActiveDays = config.Bedtime.ActiveDays
-        },
-        MorningUntilChecklist = new ToggleScheduleDto
-        {
-            Enabled = config.MorningUntilChecklist.Enabled,
-            StartMinutes = config.MorningUntilChecklist.StartMinutes,
-            EndMinutes = config.MorningUntilChecklist.EndMinutes
-        },
-        OnTrack = MapOnTrackDto(config.OnTrack),
-        DailyCaps = config.DailyCaps.Select(MapCapDto).ToList(),
-        DailyCapResetTime = config.DailyCapResetTime,
-        Emergency = new EmergencyEscapeDto
-        {
-            HoldSeconds = config.Emergency.HoldSeconds,
-            Code = config.Emergency.Code
-        },
-        ActiveLock = config.ActiveLock == null ? null : new ActiveLockDto
-        {
-            Active = config.ActiveLock.Active,
-            Reason = config.ActiveLock.Reason,
-            Source = config.ActiveLock.Source,
-            StartedAtUtc = config.ActiveLock.StartedAtUtc,
-            EndsAtUtc = config.ActiveLock.EndsAtUtc,
-            UntilChecklistDone = config.ActiveLock.UntilChecklistDone,
-            ManualOverrideUnlock = config.ActiveLock.ManualOverrideUnlock,
-            RemainingSeconds = RemainingSeconds(config.ActiveLock)
-        }
-    };
+            Id = config.Id,
+            Enabled = config.Enabled,
+            StrictMode = config.StrictMode,
+            Timezone = config.Timezone,
+            Allowlist = config.Allowlist.Select(MapAllowlistDto).ToList(),
+            Bedtime = new ScheduleWindowDto
+            {
+                Enabled = config.Bedtime.Enabled,
+                StartMinutes = config.Bedtime.StartMinutes,
+                EndMinutes = config.Bedtime.EndMinutes,
+                ActiveDays = config.Bedtime.ActiveDays
+            },
+            MorningUntilChecklist = new ToggleScheduleDto
+            {
+                Enabled = config.MorningUntilChecklist.Enabled,
+                StartMinutes = config.MorningUntilChecklist.StartMinutes,
+                EndMinutes = config.MorningUntilChecklist.EndMinutes
+            },
+            OnTrack = MapOnTrackDto(config.OnTrack),
+            DailyCaps = config.DailyCaps.Select(MapCapDto).ToList(),
+            DailyCapResetTime = config.DailyCapResetTime,
+            Emergency = new EmergencyEscapeDto
+            {
+                HoldSeconds = config.Emergency.HoldSeconds,
+                Code = config.Emergency.Code
+            },
+            PhysicalKey = PhoneLockConfigMapper.MapPhysicalKey(config.PhysicalKey),
+            CoolingOff = PhoneLockConfigMapper.MapCoolingOff(config.CoolingOff),
+            EmergencyPass = PhoneLockConfigMapper.MapEmergencyPass(config.EmergencyPass),
+            MissionAlarm = PhoneLockConfigMapper.MapMissionAlarm(config.MissionAlarm),
+            FocusSession = PhoneLockConfigMapper.MapFocusSession(config.FocusSession),
+            Friction = PhoneLockConfigMapper.MapFriction(config.Friction),
+            HabitPrice = PhoneLockConfigMapper.MapHabitPrice(config.HabitPrice),
+            WindDown = PhoneLockConfigMapper.MapWindDown(config.WindDown),
+            ActiveLock = config.ActiveLock == null ? null : new ActiveLockDto
+            {
+                Active = config.ActiveLock.Active,
+                Reason = config.ActiveLock.Reason,
+                Source = config.ActiveLock.Source,
+                StartedAtUtc = config.ActiveLock.StartedAtUtc,
+                EndsAtUtc = config.ActiveLock.EndsAtUtc,
+                UntilChecklistDone = config.ActiveLock.UntilChecklistDone,
+                ManualOverrideUnlock = config.ActiveLock.ManualOverrideUnlock,
+                RemainingSeconds = RemainingSeconds(config.ActiveLock)
+            },
+            ActiveFocus = config.ActiveFocus == null ? null : PhoneLockWave2Service.MapFocus(config.ActiveFocus),
+            Pending = pending,
+            TodayConsequence = consequence
+        };
+    }
+
+    // Wave-2 surface for controller
+    public PhoneLockWave2Service Wave2 => _wave2;
+
+    public Task<PhoneLockConfig> EnsureConfigPublicAsync(string userId, CancellationToken ct = default)
+        => EnsureConfigAsync(userId, ct);
 
     private static AllowlistEntryDto MapAllowlistDto(PhoneLockAllowlistEntry e) => new()
     {

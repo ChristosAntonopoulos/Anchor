@@ -129,6 +129,20 @@ public class MongoDbContext
         _database.GetCollection<OnTrackCheckIn>("onTrackCheckIns");
     public IMongoCollection<AppUsageDay> AppUsageDays =>
         _database.GetCollection<AppUsageDay>("appUsageDays");
+    public IMongoCollection<PhoneLockKey> PhoneLockKeys =>
+        _database.GetCollection<PhoneLockKey>("phoneLockKeys");
+    public IMongoCollection<PhoneLockPendingChange> PhoneLockPendingChanges =>
+        _database.GetCollection<PhoneLockPendingChange>("phoneLockPendingChanges");
+    public IMongoCollection<PhoneLockEmergencyPassLog> PhoneLockEmergencyPassLogs =>
+        _database.GetCollection<PhoneLockEmergencyPassLog>("phoneLockEmergencyPassLogs");
+    public IMongoCollection<PhoneLockFocusSession> PhoneLockFocusSessions =>
+        _database.GetCollection<PhoneLockFocusSession>("phoneLockFocusSessions");
+    public IMongoCollection<PhoneLockDailyCounters> PhoneLockDailyCounters =>
+        _database.GetCollection<PhoneLockDailyCounters>("phoneLockDailyCounters");
+    public IMongoCollection<PhoneLockConsequenceDay> PhoneLockConsequenceDays =>
+        _database.GetCollection<PhoneLockConsequenceDay>("phoneLockConsequenceDays");
+    public IMongoCollection<PhoneLockEventLog> PhoneLockEventLogs =>
+        _database.GetCollection<PhoneLockEventLog>("phoneLockEventLogs");
 
     public IMongoCollection<ExecutionProfile> ExecutionProfiles =>
         _database.GetCollection<ExecutionProfile>("executionProfiles");

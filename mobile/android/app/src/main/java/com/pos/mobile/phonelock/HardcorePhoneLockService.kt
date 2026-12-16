@@ -10,19 +10,25 @@ import com.pos.mobile.PosApiClient
 
 /**
  * Watches foreground window package changes and redirects blocked apps to [HardcoreLockActivity].
+ * Also gates friction opens and fails active focus sessions.
  */
 class HardcorePhoneLockService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastBlockedPkg: String? = null
     private var lastBlockAtMs = 0L
+    private var lastFrictionPkg: String? = null
+    private var lastFrictionAtMs = 0L
     private var lastSyncAtMs = 0L
 
     private val syncTick = object : Runnable {
         override fun run() {
             PosApiClient.enqueue {
                 HardcoreLockApi.syncStatus(applicationContext)
+                HardcoreLockApi.syncConfig(applicationContext)
                 UsageCapMonitor.reconcileAndReport(applicationContext)
                 OnTrackScheduler.ensureScheduled(applicationContext)
+                MissionAlarmScheduler.ensureScheduled(applicationContext)
+                WindDownHelper.tick(applicationContext)
             }
             mainHandler.postDelayed(this, 45_000L)
         }
@@ -45,6 +51,8 @@ class HardcorePhoneLockService : AccessibilityService() {
             HardcoreLockApi.syncConfig(applicationContext)
             HardcoreLockApi.syncStatus(applicationContext)
             OnTrackScheduler.ensureScheduled(applicationContext)
+            MissionAlarmScheduler.ensureScheduled(applicationContext)
+            WindDownHelper.tick(applicationContext)
         }
         android.util.Log.i(TAG, "Hardcore phone lock accessibility connected")
     }
@@ -58,7 +66,6 @@ class HardcorePhoneLockService : AccessibilityService() {
         }
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) return
-        if (pkg == HardcoreLockActivity::class.java.`package`?.name) return
 
         // Debounce repeated events for same package
         val now = System.currentTimeMillis()
@@ -69,11 +76,70 @@ class HardcorePhoneLockService : AccessibilityService() {
             PosApiClient.enqueue { HardcoreLockApi.syncStatus(applicationContext) }
         }
 
+        // Focus break: non-allowlisted app during active focus
+        if (HardcoreLockPrefs.isFocusActive(applicationContext)
+            && !HardcoreLockEngine.isAlwaysAllowed(applicationContext, pkg)
+        ) {
+            lastBlockedPkg = pkg
+            lastBlockAtMs = now
+            PosApiClient.enqueue {
+                HardcoreLockApi.failFocus(applicationContext, pkg)
+                mainHandler.post {
+                    HardcoreLockEngine.presentLockScreen(applicationContext, pkg)
+                }
+            }
+            return
+        }
+
+        // Friction gate while unlocked
+        if (HardcoreLockPrefs.shouldApplyFriction(applicationContext, pkg)
+            && !HardcoreLockPrefs.hasFrictionPass(applicationContext, pkg)
+        ) {
+            if (pkg == lastFrictionPkg && now - lastFrictionAtMs < 2_500L) return
+            lastFrictionPkg = pkg
+            lastFrictionAtMs = now
+            lastBlockedPkg = pkg
+            lastBlockAtMs = now
+            presentFriction(pkg)
+            return
+        }
+
         if (!HardcoreLockEngine.shouldBlock(applicationContext, pkg)) return
 
         lastBlockedPkg = pkg
         lastBlockAtMs = now
         HardcoreLockEngine.presentLockScreen(applicationContext, pkg)
+    }
+
+    private fun presentFriction(pkg: String) {
+        PosApiClient.enqueue {
+            val result = HardcoreLockApi.frictionOpen(applicationContext, pkg)
+            val wait = result?.optInt("waitSeconds", 5) ?: 5
+            val prompt = result?.optString("prompt").orEmpty()
+            val capHit = result?.optBoolean("capHit", false) == true
+                || result?.optBoolean("deviceUnlockCapHit", false) == true
+            mainHandler.post {
+                if (capHit || HardcoreLockPrefs.isLockActive(applicationContext)) {
+                    HardcoreLockEngine.presentLockScreen(applicationContext, pkg)
+                    return@post
+                }
+                val intent = Intent(applicationContext, FrictionWaitActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK
+                            or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                    putExtra(FrictionWaitActivity.EXTRA_PACKAGE, pkg)
+                    putExtra(FrictionWaitActivity.EXTRA_WAIT_SECONDS, wait)
+                    if (prompt.isNotBlank()) putExtra(FrictionWaitActivity.EXTRA_PROMPT, prompt)
+                }
+                try {
+                    startActivity(intent)
+                } catch (error: Exception) {
+                    android.util.Log.e(TAG, "Could not present friction wait", error)
+                }
+            }
+        }
     }
 
     override fun onInterrupt() {
