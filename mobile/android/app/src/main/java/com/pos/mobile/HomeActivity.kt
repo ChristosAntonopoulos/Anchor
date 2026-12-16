@@ -28,6 +28,7 @@ import com.pos.mobile.launcher.LauncherIntents
 import com.pos.mobile.launcher.LauncherLayout
 import com.pos.mobile.launcher.LauncherLayoutStore
 import com.pos.mobile.launcher.LauncherPalette
+import com.pos.mobile.launcher.LauncherPrefs
 import com.pos.mobile.launcher.PageScrollView
 import com.pos.mobile.launcher.WidgetAction
 import com.pos.mobile.launcher.WidgetHost
@@ -46,7 +47,6 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var favoritesColumn: LinearLayout
     private lateinit var dockAppsRow: LinearLayout
     private lateinit var pagesPager: HomePagesPager
-    private lateinit var pageLabel: TextView
     private lateinit var dateView: TextView
     private var allApps: AllAppsOverlay? = null
     private var recents: RecentsOverlay? = null
@@ -97,14 +97,15 @@ class HomeActivity : AppCompatActivity() {
             }
         })
         buildChrome()
-        showHome()
+        showStartPage(animated = false)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
                     recents != null -> closeRecents()
                     edit != null -> closeEdit()
                     allApps != null -> closeAllApps()
-                    showingDeveloper -> showHome()
+                    showingDeveloper && !LauncherPrefs.startOnDeveloper(this@HomeActivity) -> showHome()
+                    !showingDeveloper && LauncherPrefs.startOnDeveloper(this@HomeActivity) -> showDeveloper()
                     preview -> finish()
                     else -> moveTaskToBack(true)
                 }
@@ -112,8 +113,13 @@ class HomeActivity : AppCompatActivity() {
         })
         val fromUnlock = intent?.getBooleanExtra(LauncherIntents.EXTRA_FROM_UNLOCK, false) == true
         val openRecentsExtra = intent?.getBooleanExtra(LauncherIntents.EXTRA_OPEN_RECENTS, false) == true
-        if (!layout.sawFavoritesPrompt && !fromUnlock && !openRecentsExtra) {
+        val openEditExtra = intent?.getBooleanExtra(LauncherIntents.EXTRA_OPEN_EDIT, false) == true
+        if (!layout.sawFavoritesPrompt && !fromUnlock && !openRecentsExtra && !openEditExtra) {
             openAllApps(pickingFavorites = true)
+        }
+        if (openEditExtra) {
+            intent?.removeExtra(LauncherIntents.EXTRA_OPEN_EDIT)
+            openEdit()
         }
         if (openRecentsExtra) {
             openRecents()
@@ -126,8 +132,13 @@ class HomeActivity : AppCompatActivity() {
         closeAllApps()
         closeEdit()
         val openRecentsExtra = intent.getBooleanExtra(LauncherIntents.EXTRA_OPEN_RECENTS, false)
+        val openEditExtra = intent.getBooleanExtra(LauncherIntents.EXTRA_OPEN_EDIT, false)
         closeRecents()
-        showHome()
+        showStartPage(animated = true)
+        if (openEditExtra) {
+            intent.removeExtra(LauncherIntents.EXTRA_OPEN_EDIT)
+            openEdit()
+        }
         if (openRecentsExtra) {
             openRecents()
         }
@@ -290,7 +301,6 @@ class HomeActivity : AppCompatActivity() {
         })
         root.addView(pagesPager, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(dock())
-        root.addView(footer())
         root.addView(homeHandle())
         bindWidgets()
         bindFavorites()
@@ -408,28 +418,6 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun footer(): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        fun link(label: String, onClick: () -> Unit): TextView {
-            return LauncherPalette.text(root, 12f, LauncherPalette.faint).apply {
-                text = label
-                minHeight = LauncherPalette.dp(root, 44)
-                gravity = Gravity.CENTER
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onClick() }
-            }
-        }
-        pageLabel = link("Developer") { showDeveloper() }
-        row.addView(pageLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(link("Edit") { openEdit() }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(link("Switch Home") { LauncherIntents.openHomeSettings(this) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        return row
-    }
-
     private fun homeHandle(): View {
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -545,17 +533,25 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun showHome() {
+    private fun showStartPage(animated: Boolean) {
+        if (LauncherPrefs.startOnDeveloper(this)) {
+            showDeveloper(animated)
+        } else {
+            showHome(animated)
+        }
+    }
+
+    private fun showHome(animated: Boolean = true) {
         if (::pagesPager.isInitialized) {
-            pagesPager.showHome(animated = true)
+            pagesPager.showHome(animated = animated)
         } else {
             onPagerPageChanged(developer = false)
         }
     }
 
-    private fun showDeveloper() {
+    private fun showDeveloper(animated: Boolean = true) {
         if (::pagesPager.isInitialized) {
-            pagesPager.showDeveloper(animated = true)
+            pagesPager.showDeveloper(animated = animated)
         } else {
             onPagerPageChanged(developer = true)
         }
@@ -563,14 +559,6 @@ class HomeActivity : AppCompatActivity() {
 
     private fun onPagerPageChanged(developer: Boolean) {
         showingDeveloper = developer
-        if (!::pageLabel.isInitialized) return
-        if (developer) {
-            pageLabel.text = "Home"
-            pageLabel.setOnClickListener { showHome() }
-        } else {
-            pageLabel.text = "Developer"
-            pageLabel.setOnClickListener { showDeveloper() }
-        }
         refreshVisible()
     }
 

@@ -64,6 +64,7 @@ class NightModeModule(reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun speak(text: String) {
+        if (!NightModeStore.ttsEnabled(reactApplicationContext)) return
         NightModeTts.ensure(reactApplicationContext)
         NightModeTts.speak(text)
     }
@@ -71,6 +72,18 @@ class NightModeModule(reactContext: ReactApplicationContext) :
     @ReactMethod
     fun stopSpeaking() {
         NightModeTts.stop()
+    }
+
+    @ReactMethod
+    fun getTtsEnabled(promise: Promise) {
+        promise.resolve(NightModeStore.ttsEnabled(reactApplicationContext))
+    }
+
+    @ReactMethod
+    fun setTtsEnabled(enabled: Boolean, promise: Promise) {
+        NightModeStore.setTtsEnabled(reactApplicationContext, enabled)
+        if (!enabled) NightModeTts.stop()
+        promise.resolve(true)
     }
 
     @ReactMethod

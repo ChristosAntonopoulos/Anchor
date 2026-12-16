@@ -5,6 +5,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.pos.mobile.launcher.LauncherIntents
+import com.pos.mobile.launcher.LauncherPrefs
 
 class LauncherModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
     override fun getName() = "LauncherModule"
@@ -13,6 +14,16 @@ class LauncherModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
     fun previewHome(promise: Promise) {
         try {
             LauncherIntents.preview(reactApplicationContext)
+            promise.resolve(true)
+        } catch (error: Exception) {
+            promise.reject("LAUNCHER", error.message, error)
+        }
+    }
+
+    @ReactMethod
+    fun openEditHome(promise: Promise) {
+        try {
+            LauncherIntents.openEditHome(reactApplicationContext)
             promise.resolve(true)
         } catch (error: Exception) {
             promise.reject("LAUNCHER", error.message, error)
@@ -41,5 +52,16 @@ class LauncherModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
     @ReactMethod
     fun isDefaultHome(promise: Promise) {
         promise.resolve(LauncherIntents.isDefaultHome(reactApplicationContext))
+    }
+
+    @ReactMethod
+    fun getStartPage(promise: Promise) {
+        promise.resolve(LauncherPrefs.startPage(reactApplicationContext))
+    }
+
+    @ReactMethod
+    fun setStartPage(page: String, promise: Promise) {
+        LauncherPrefs.setStartPage(reactApplicationContext, page)
+        promise.resolve(LauncherPrefs.startPage(reactApplicationContext))
     }
 }

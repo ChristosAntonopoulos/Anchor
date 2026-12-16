@@ -4,6 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+class LauncherPrefsTest {
+    @Test
+    fun startPageDefaultsToHomeConstant() {
+        assertEquals("home", LauncherPrefs.PAGE_HOME)
+        assertEquals("developer", LauncherPrefs.PAGE_DEVELOPER)
+    }
+}
+
 class LauncherLayoutStoreTest {
     @Test
     fun defaultHomeHasNextActionAndToday() {
