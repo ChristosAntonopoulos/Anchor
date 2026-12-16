@@ -35,6 +35,7 @@ class MainApplication : Application(), ReactApplication {
               add(MorningModePackage())
               add(NightModePackage())
               add(LauncherPackage())
+              add(com.pos.mobile.phonelock.HardcorePhoneLockPackage())
             }
 
           override fun getJSMainModuleName(): String = ".expo/.virtual-metro-entry"

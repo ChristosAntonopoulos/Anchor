@@ -294,6 +294,34 @@ public static class MongoDbConfiguration
             new CreateIndexModel<POS.Core.Entities.AIBrief.DayStartPlan>(
                 Builders<POS.Core.Entities.AIBrief.DayStartPlan>.IndexKeys.Ascending(x => x.UserId).Descending(x => x.Date),
                 new CreateIndexOptions { Unique = true }));
+
+        var phoneLockConfigs = database.GetCollection<POS.Core.Entities.PhoneLock.PhoneLockConfig>("phoneLockConfigs");
+        phoneLockConfigs.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.PhoneLock.PhoneLockConfig>(
+                Builders<POS.Core.Entities.PhoneLock.PhoneLockConfig>.IndexKeys.Ascending(x => x.UserId),
+                new CreateIndexOptions { Unique = true }));
+
+        var onTrackCheckIns = database.GetCollection<POS.Core.Entities.PhoneLock.OnTrackCheckIn>("onTrackCheckIns");
+        onTrackCheckIns.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.PhoneLock.OnTrackCheckIn>(
+                Builders<POS.Core.Entities.PhoneLock.OnTrackCheckIn>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.LocalDate)
+                    .Descending(x => x.AnsweredAtUtc)));
+        onTrackCheckIns.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.PhoneLock.OnTrackCheckIn>(
+                Builders<POS.Core.Entities.PhoneLock.OnTrackCheckIn>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.PromptId),
+                new CreateIndexOptions { Unique = true }));
+
+        var appUsageDays = database.GetCollection<POS.Core.Entities.PhoneLock.AppUsageDay>("appUsageDays");
+        appUsageDays.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.PhoneLock.AppUsageDay>(
+                Builders<POS.Core.Entities.PhoneLock.AppUsageDay>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.LocalDate),
+                new CreateIndexOptions { Unique = true }));
     }
 
     /// <summary>

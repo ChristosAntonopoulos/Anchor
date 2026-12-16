@@ -14,6 +14,7 @@ using POS.Core.Entities.Morning;
 using POS.Core.Entities.Night;
 using POS.Core.Entities.Money;
 using POS.Core.Entities.Notifications;
+using POS.Core.Entities.PhoneLock;
 using POS.Core.Entities.Schedule;
 using POS.Core.Entities.Tasks;
 using POS.Core.Entities.WeeklyReview;
@@ -120,6 +121,14 @@ public class MongoDbContext
     // Phone Unlock collection
     public IMongoCollection<PhoneUnlockEntry> PhoneUnlockEntries =>
         _database.GetCollection<PhoneUnlockEntry>("phoneUnlockEntries");
+
+    // Hardcore phone lock
+    public IMongoCollection<PhoneLockConfig> PhoneLockConfigs =>
+        _database.GetCollection<PhoneLockConfig>("phoneLockConfigs");
+    public IMongoCollection<OnTrackCheckIn> OnTrackCheckIns =>
+        _database.GetCollection<OnTrackCheckIn>("onTrackCheckIns");
+    public IMongoCollection<AppUsageDay> AppUsageDays =>
+        _database.GetCollection<AppUsageDay>("appUsageDays");
 
     public IMongoCollection<ExecutionProfile> ExecutionProfiles =>
         _database.GetCollection<ExecutionProfile>("executionProfiles");

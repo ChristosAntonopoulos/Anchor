@@ -219,9 +219,18 @@ export default function SystemsScreen() {
           />
           <SystemTile
             icon="habits"
+            title="Phone Lock"
+            status="Calls-only · on-track"
+            onPress={() => router.push('/more/phone-lock' as any)}
+          />
+        </View>
+        <View style={styles.row}>
+          <SystemTile
+            icon="habits"
             title="Distraction Guard"
             status="Usage limit · cooldown"
             onPress={() => router.push('/more/distraction-guard' as any)}
+            wide
           />
         </View>
         <View style={styles.row}>
