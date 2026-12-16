@@ -1,0 +1,113 @@
+namespace Anchor.Desktop;
+
+internal sealed class OnTrackService
+{
+    private readonly ApiClient _api;
+    private readonly AppConfig _config;
+    private DateTime _nextPromptUtc = DateTime.MinValue;
+    private string? _pendingPromptId;
+    private DateTime _pendingShownUtc;
+    private int _missAfterSeconds = 300;
+    private bool _enabled;
+    private int _intervalMinutes = 30;
+    private int _startMinutes = 9 * 60;
+    private int _endMinutes = 19 * 60;
+    private HashSet<int> _activeDays = new() { 1, 2, 3, 4, 5, 6 };
+
+    public OnTrackService(ApiClient api, AppConfig config)
+    {
+        _api = api;
+        _config = config;
+    }
+
+    public void ApplyConfig(System.Text.Json.JsonElement? statusOrConfig)
+    {
+        if (statusOrConfig is not { } root) return;
+        if (!root.TryGetProperty("onTrack", out var ot)) return;
+        _enabled = ot.TryGetProperty("enabled", out var en) && en.GetBoolean();
+        if (ot.TryGetProperty("intervalMinutes", out var im)) _intervalMinutes = Math.Max(1, im.GetInt32());
+        if (ot.TryGetProperty("startMinutes", out var sm)) _startMinutes = sm.GetInt32();
+        if (ot.TryGetProperty("endMinutes", out var em)) _endMinutes = em.GetInt32();
+        if (ot.TryGetProperty("missAfterSeconds", out var miss))
+            _missAfterSeconds = Math.Max(15, miss.GetInt32());
+        else
+            _missAfterSeconds = 300; // assignment default: 5 min
+        _activeDays.Clear();
+        if (ot.TryGetProperty("activeDays", out var days) && days.ValueKind == System.Text.Json.JsonValueKind.Array)
+        {
+            foreach (var d in days.EnumerateArray())
+                _activeDays.Add(d.GetInt32());
+        }
+
+        if (_activeDays.Count == 0)
+            _activeDays = new HashSet<int> { 0, 1, 2, 3, 4, 5, 6 };
+    }
+
+    public void Tick(IWin32Window owner)
+    {
+        if (!_enabled) return;
+        var nowLocal = DateTime.Now;
+        var minutes = nowLocal.Hour * 60 + nowLocal.Minute;
+        var dow = (int)nowLocal.DayOfWeek;
+        if (!_activeDays.Contains(dow)) return;
+        if (!InWindow(minutes, _startMinutes, _endMinutes)) return;
+
+        if (_pendingPromptId != null)
+        {
+            var elapsed = (DateTime.UtcNow - _pendingShownUtc).TotalSeconds;
+            if (elapsed >= _missAfterSeconds)
+            {
+                var missId = _pendingPromptId;
+                var shown = _pendingShownUtc;
+                _pendingPromptId = null;
+                _ = PostAnswerAsync("miss", missId, shown);
+                _nextPromptUtc = DateTime.UtcNow.AddMinutes(_intervalMinutes);
+            }
+
+            return;
+        }
+
+        if (DateTime.UtcNow < _nextPromptUtc) return;
+        ShowPrompt(owner);
+    }
+
+    private void ShowPrompt(IWin32Window owner)
+    {
+        _pendingPromptId = Guid.NewGuid().ToString("N");
+        _pendingShownUtc = DateTime.UtcNow;
+        Chime.Play();
+
+        // Simple Yes/No toast (MessageBox). No TTS — chime WAV only.
+        var result = owner.Handle != IntPtr.Zero
+            ? MessageBox.Show(owner, "Are you on track?", "Anchor — On track",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1)
+            : MessageBox.Show("Are you on track?", "Anchor — On track",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+
+        var answer = result == DialogResult.Yes ? "yes" : "no";
+        var id = _pendingPromptId;
+        var shown = _pendingShownUtc;
+        _pendingPromptId = null;
+        _nextPromptUtc = DateTime.UtcNow.AddMinutes(_intervalMinutes);
+        _ = PostAnswerAsync(answer, id!, shown);
+    }
+
+    private async Task PostAnswerAsync(string answer, string promptId, DateTime shownAtUtc)
+    {
+        await _api.PostAsync("phone-lock/on-track", new
+        {
+            answer,
+            promptId,
+            shownAtUtc,
+            deviceId = _config.DeviceId,
+            platform = "windows"
+        });
+    }
+
+    private static bool InWindow(int nowMinutes, int start, int end)
+    {
+        if (start == end) return true;
+        if (start < end) return nowMinutes >= start && nowMinutes < end;
+        return nowMinutes >= start || nowMinutes < end;
+    }
+}

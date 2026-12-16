@@ -186,6 +186,8 @@ public class OnTrackAnswerRequest
     public string Answer { get; set; } = string.Empty;
     public string? PromptId { get; set; }
     public DateTime? ShownAtUtc { get; set; }
+    public string? DeviceId { get; set; }
+    public string? Platform { get; set; }
 }
 
 public class OnTrackCheckInDto
@@ -197,6 +199,8 @@ public class OnTrackCheckInDto
     public DateTime? ShownAtUtc { get; set; }
     public DateTime AnsweredAtUtc { get; set; }
     public bool TriggeredLock { get; set; }
+    public string DeviceId { get; set; } = string.Empty;
+    public string Platform { get; set; } = string.Empty;
 }
 
 public class OnTrackScoreDto
@@ -216,10 +220,23 @@ public class UsagePackageReportDto
     public double UsedMinutes { get; set; }
 }
 
+/// <summary>Desktop interval usage row (domain or process key + seconds).</summary>
+public class UsageItemReportDto
+{
+    public string Key { get; set; } = string.Empty;
+    public string? Category { get; set; }
+    public double Seconds { get; set; }
+}
+
 public class UsageReportRequest
 {
     public string? LocalDate { get; set; }
+    public string? DeviceId { get; set; }
+    public string? Platform { get; set; }
+    /// <summary>Legacy phone cumulative minutes (replace for that device slice).</summary>
     public List<UsagePackageReportDto> Packages { get; set; } = new();
+    /// <summary>Desktop delta seconds (added for that device slice).</summary>
+    public List<UsageItemReportDto> Items { get; set; } = new();
 }
 
 public class UsageVsCapDto

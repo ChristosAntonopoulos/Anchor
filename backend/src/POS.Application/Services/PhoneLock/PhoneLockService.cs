@@ -410,6 +410,10 @@ public class PhoneLockService
         entry.ShownAtUtc = request.ShownAtUtc;
         entry.AnsweredAtUtc = DateTime.UtcNow;
         entry.UpdatedAt = DateTime.UtcNow;
+        if (!string.IsNullOrWhiteSpace(request.DeviceId))
+            entry.DeviceId = request.DeviceId.Trim();
+        if (!string.IsNullOrWhiteSpace(request.Platform))
+            entry.Platform = request.Platform.Trim().ToLowerInvariant();
 
         var recent = await _context.OnTrackCheckIns
             .Find(e => e.UserId == userId && e.LocalDate == localDate)
@@ -523,8 +527,13 @@ public class PhoneLockService
             ? CapLocalDate(localNow, config.DailyCapResetTime)
             : request.LocalDate.Trim();
 
+        var deviceId = (request.DeviceId ?? string.Empty).Trim();
+        var platform = (request.Platform ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(platform) && string.IsNullOrEmpty(deviceId))
+            platform = "android";
+
         var day = await _context.AppUsageDays
-            .Find(d => d.UserId == userId && d.LocalDate == localDate)
+            .Find(d => d.UserId == userId && d.LocalDate == localDate && d.DeviceId == deviceId)
             .FirstOrDefaultAsync(ct);
 
         if (day == null)
@@ -533,23 +542,59 @@ public class PhoneLockService
             {
                 UserId = userId,
                 LocalDate = localDate,
+                DeviceId = deviceId,
+                Platform = platform,
                 CreatedAt = DateTime.UtcNow
             };
         }
+        else if (!string.IsNullOrEmpty(platform))
+        {
+            day.Platform = platform;
+        }
 
-        day.Packages = (request.Packages ?? new())
-            .Where(p => !string.IsNullOrWhiteSpace(p.PackageName))
-            .Select(p => new AppUsagePackage
+        var hasItems = request.Items is { Count: > 0 };
+        var hasPackages = request.Packages is { Count: > 0 };
+
+        if (hasItems)
+        {
+            // Desktop deltas: accumulate seconds → minutes for this device slice.
+            var map = day.Packages
+                .ToDictionary(p => p.PackageName, p => p, StringComparer.OrdinalIgnoreCase);
+            foreach (var item in request.Items!)
             {
-                PackageName = p.PackageName.Trim(),
-                UsedMinutes = Math.Max(0, p.UsedMinutes)
-            })
-            .ToList();
+                if (string.IsNullOrWhiteSpace(item.Key) || item.Seconds <= 0) continue;
+                var key = item.Key.Trim().ToLowerInvariant();
+                if (!map.TryGetValue(key, out var row))
+                {
+                    row = new AppUsagePackage { PackageName = key };
+                    map[key] = row;
+                }
+
+                row.UsedMinutes = Math.Max(0, row.UsedMinutes + item.Seconds / 60.0);
+                if (!string.IsNullOrWhiteSpace(item.Category))
+                    row.Category = item.Category.Trim().ToLowerInvariant();
+            }
+
+            day.Packages = map.Values.ToList();
+        }
+        else if (hasPackages)
+        {
+            // Phone (and legacy): replace cumulative minutes for this device slice.
+            day.Packages = request.Packages!
+                .Where(p => !string.IsNullOrWhiteSpace(p.PackageName))
+                .Select(p => new AppUsagePackage
+                {
+                    PackageName = p.PackageName.Trim(),
+                    UsedMinutes = Math.Max(0, p.UsedMinutes)
+                })
+                .ToList();
+        }
+
         day.ReportedAtUtc = DateTime.UtcNow;
         day.UpdatedAt = DateTime.UtcNow;
 
         await _context.AppUsageDays.ReplaceOneAsync(
-            d => d.UserId == userId && d.LocalDate == localDate,
+            d => d.UserId == userId && d.LocalDate == localDate && d.DeviceId == deviceId,
             day,
             new ReplaceOptions { IsUpsert = true },
             ct);
@@ -580,12 +625,21 @@ public class PhoneLockService
         ConsequenceDto? consequence,
         CancellationToken ct)
     {
-        var day = await _context.AppUsageDays
+        // Aggregate usage across phone + desktop (and any other devices) for the day.
+        var days = await _context.AppUsageDays
             .Find(d => d.UserId == userId && d.LocalDate == localDate)
-            .FirstOrDefaultAsync(ct);
+            .ToListAsync(ct);
 
-        var used = (day?.Packages ?? new())
-            .ToDictionary(p => p.PackageName, p => p.UsedMinutes, StringComparer.OrdinalIgnoreCase);
+        var used = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var day in days)
+        {
+            foreach (var pkg in day.Packages ?? new())
+            {
+                if (string.IsNullOrWhiteSpace(pkg.PackageName)) continue;
+                used.TryGetValue(pkg.PackageName, out var minutes);
+                used[pkg.PackageName] = minutes + Math.Max(0, pkg.UsedMinutes);
+            }
+        }
 
         var apps = config.DailyCaps.Select(cap =>
         {
@@ -1006,6 +1060,8 @@ public class PhoneLockService
         Answer = e.Answer,
         ShownAtUtc = e.ShownAtUtc,
         AnsweredAtUtc = e.AnsweredAtUtc,
-        TriggeredLock = e.TriggeredLock
+        TriggeredLock = e.TriggeredLock,
+        DeviceId = e.DeviceId,
+        Platform = e.Platform
     };
 }

@@ -163,6 +163,16 @@ builder.Services.AddScoped<ExecutionService>();
 builder.Services.AddScoped<POS.Application.Services.Morning.MorningModeService>();
 builder.Services.AddScoped<POS.Application.Services.Night.NightModeService>();
 builder.Services.AddSingleton<POS.Api.Services.AppReleaseService>();
+builder.Services.AddSingleton<POS.Api.Services.DesktopReleaseService>();
+builder.Services.Configure<POS.Application.Configuration.DesktopDeviceOptions>(options =>
+{
+    builder.Configuration.GetSection(POS.Application.Configuration.DesktopDeviceOptions.SectionName).Bind(options);
+    if (string.IsNullOrWhiteSpace(options.Key))
+    {
+        options.Key = Environment.GetEnvironmentVariable("DESKTOP_DEVICE_KEY")
+            ?? Environment.GetEnvironmentVariable("DesktopDevice__Key");
+    }
+});
 
 // Register database seeder
 builder.Services.AddScoped<DataSeeder>();
@@ -378,6 +388,7 @@ app.UseCors();
 
 // Shared API key for assistant writes (+ optional all writes)
 app.UseMiddleware<AnchorApiKeyMiddleware>();
+app.UseMiddleware<POS.Api.Middleware.DesktopDeviceKeyMiddleware>();
 
 // Map controllers
 app.MapControllers();

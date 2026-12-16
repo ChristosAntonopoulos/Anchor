@@ -397,12 +397,14 @@ stages:
                   echo "WARNING: MONGO_CONNECTION_STRING may be malformed (should start with 'mongodb://' or 'mongodb+srv://')"
                 fi
 
-                # Preserve existing upload token / Anchor API key so redeploys do not rotate them
+                # Preserve existing upload token / Anchor API key / desktop device key so redeploys do not rotate them
                 APP_RELEASE_TOKEN=""
                 ANCHOR_API_KEY=""
+                DESKTOP_DEVICE_KEY=""
                 if kubectl get secret pos-api-secrets -n $(kubernetesNamespace) > /dev/null 2>&1; then
                   APP_RELEASE_TOKEN=$(kubectl get secret pos-api-secrets -n $(kubernetesNamespace) -o jsonpath='{.data.AppRelease__UploadToken}' 2>/dev/null | base64 -d || true)
                   ANCHOR_API_KEY=$(kubectl get secret pos-api-secrets -n $(kubernetesNamespace) -o jsonpath='{.data.AnchorApi__Key}' 2>/dev/null | base64 -d || true)
+                  DESKTOP_DEVICE_KEY=$(kubectl get secret pos-api-secrets -n $(kubernetesNamespace) -o jsonpath='{.data.DesktopDevice__Key}' 2>/dev/null | base64 -d || true)
                 fi
                 if [ -z "${APP_RELEASE_TOKEN}" ]; then
                   APP_RELEASE_TOKEN=$(openssl rand -hex 32 2>/dev/null || od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
@@ -418,13 +420,22 @@ stages:
                   echo "ERROR: Could not generate the Anchor API key."
                   exit 1
                 fi
+                if [ -z "${DESKTOP_DEVICE_KEY}" ]; then
+                  DESKTOP_DEVICE_KEY=$(openssl rand -hex 32 2>/dev/null || od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+                fi
+                if [ -z "${DESKTOP_DEVICE_KEY}" ]; then
+                  echo "ERROR: Could not generate the desktop device key."
+                  exit 1
+                fi
 
-                echo "Creating Kubernetes secrets (Mongo + AppRelease + AnchorApi + AzureDevOps PAT)..."
+                echo "Creating Kubernetes secrets (Mongo + AppRelease + AnchorApi + DesktopDevice + AzureDevOps PAT)..."
                 # Replace pos-api-secrets with the full known key set so apply does not drop keys
                 kubectl create secret generic pos-api-secrets \
                   --from-literal=ConnectionStrings__MongoDb="${MONGO_CONNECTION_STRING}" \
                   --from-literal=AppRelease__UploadToken="${APP_RELEASE_TOKEN}" \
                   --from-literal=AnchorApi__Key="${ANCHOR_API_KEY}" \
+                  --from-literal=DesktopDevice__Key="${DESKTOP_DEVICE_KEY}" \
+                  --from-literal=DesktopDevice__RequireKey="true" \
                   --from-literal=AzureDevOps__PersonalAccessToken="${AzureDevOps__PersonalAccessToken}" \
                   --namespace=$(kubernetesNamespace) \
                   --dry-run=client -o yaml | kubectl apply -f -
@@ -446,7 +457,12 @@ stages:
                     echo "ERROR: AnchorApi__Key key missing from secret"
                     exit 1
                   fi
-                  echo "AzureDevOps__PersonalAccessToken and AnchorApi__Key are present (values not shown)."
+                  DESKTOP_KEY_PRESENT=$(kubectl get secret pos-api-secrets -n $(kubernetesNamespace) -o go-template='{{if index .data "DesktopDevice__Key"}}yes{{end}}')
+                  if [ "${DESKTOP_KEY_PRESENT}" != "yes" ]; then
+                    echo "ERROR: DesktopDevice__Key key missing from secret"
+                    exit 1
+                  fi
+                  echo "AzureDevOps__PersonalAccessToken, AnchorApi__Key, and DesktopDevice__Key are present (values not shown)."
                 else
                   echo "ERROR: Failed to create secret!"
                   exit 1
@@ -542,6 +558,179 @@ stages:
 
           - script: 'kubectl get service pos-api-service -n $(kubernetesNamespace)'
             displayName: 'Check API service status'
+
+- stage: DesktopBuild
+  displayName: 'Build Windows desktop agent'
+  dependsOn: Deploy
+  condition: succeeded()
+  jobs:
+  - job: BuildDesktop
+    displayName: 'Publish win-x64 self-contained zip'
+    pool:
+      name: 'Default'
+    steps:
+    - task: UseDotNet@2
+      displayName: 'Install .NET 8 SDK'
+      inputs:
+        packageType: 'sdk'
+        version: '8.0.x'
+        includePreviewVersions: false
+
+    - script: |
+        set -euo pipefail
+        VERSION_NAME="1.0.${BUILD_BUILDID}"
+        API_BASE="http://185.193.66.50:31247/api"
+        DESKTOP_DEVICE_KEY=$(kubectl get secret pos-api-secrets -n "$(kubernetesNamespace)" -o jsonpath='{.data.DesktopDevice__Key}' 2>/dev/null | base64 -d || true)
+        ANCHOR_API_KEY=$(kubectl get secret pos-api-secrets -n "$(kubernetesNamespace)" -o jsonpath='{.data.AnchorApi__Key}' 2>/dev/null | base64 -d || true)
+        if [ -z "${DESKTOP_DEVICE_KEY}" ]; then
+          echo "ERROR: DesktopDevice__Key missing from cluster secret (Deploy must create it first)."
+          exit 1
+        fi
+        # Bake API URL + device key into shipped appsettings (values never echoed).
+        export DESKTOP_BAKE_API_BASE="$API_BASE"
+        export DESKTOP_BAKE_DEVICE_KEY="$DESKTOP_DEVICE_KEY"
+        export DESKTOP_BAKE_ANCHOR_KEY="${ANCHOR_API_KEY:-}"
+        python3 - <<'PY'
+        import json, os
+        path = "desktop/Anchor.Desktop/appsettings.json"
+        with open(path, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+        cfg["apiBaseUrl"] = os.environ["DESKTOP_BAKE_API_BASE"]
+        cfg["deviceKey"] = os.environ["DESKTOP_BAKE_DEVICE_KEY"]
+        cfg["anchorApiKey"] = os.environ.get("DESKTOP_BAKE_ANCHOR_KEY", "")
+        cfg["autostart"] = True
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2)
+            f.write("\n")
+        print("Baked desktop appsettings (keys not shown). apiBaseUrl=", cfg["apiBaseUrl"])
+        PY
+        mkdir -p "$OUT" "$(dirname "$ZIP_PATH")"
+        dotnet publish desktop/Anchor.Desktop/Anchor.Desktop.csproj \
+          -c Release \
+          -r win-x64 \
+          --self-contained true \
+          -p:PublishSingleFile=true \
+          -p:IncludeNativeLibrariesForSelfExtract=true \
+          -p:EnableWindowsTargeting=true \
+          -p:Version="${VERSION_NAME}" \
+          -p:InformationalVersion="${VERSION_NAME}" \
+          -o "$OUT"
+        # Ship UIAutomation beside the exe for reflection domain reads.
+        UIA_DIR=$(find "$HOME/.nuget/packages/microsoft.windowsdesktop.app.runtime.win-x64" -type d -path '*/runtimes/win-x64/lib/net8.0' 2>/dev/null | sort -V | tail -1 || true)
+        if [ -n "$UIA_DIR" ]; then
+          cp -f "$UIA_DIR/UIAutomationClient.dll" "$OUT/" 2>/dev/null || true
+          cp -f "$UIA_DIR/UIAutomationTypes.dll" "$OUT/" 2>/dev/null || true
+          cp -f "$UIA_DIR/UIAutomationProvider.dll" "$OUT/" 2>/dev/null || true
+          echo "Bundled UIAutomation from $UIA_DIR"
+        else
+          echo "##[warning]UIAutomation runtime pack not found; browser domain reads may fall back to process name."
+        fi
+        python3 - <<'PY'
+        import os, zipfile
+        out = os.environ["OUT"]
+        zip_path = os.environ["ZIP_PATH"]
+        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for root, _, files in os.walk(out):
+                for name in files:
+                    full = os.path.join(root, name)
+                    zf.write(full, arcname=os.path.relpath(full, out))
+        print("Wrote", zip_path, "size", os.path.getsize(zip_path))
+        PY
+        ls -lh "$ZIP_PATH"
+      displayName: 'Publish and zip Anchor.Desktop'
+      env:
+        kubernetesNamespace: $(kubernetesNamespace)
+        OUT: $(Build.ArtifactStagingDirectory)/desktop-publish
+        ZIP_PATH: $(Build.ArtifactStagingDirectory)/desktop-zip/Anchor.Desktop-1.0.$(Build.BuildId).zip
+
+    - task: PublishBuildArtifacts@1
+      displayName: 'Publish desktop zip artifact'
+      inputs:
+        pathToPublish: '$(Build.ArtifactStagingDirectory)/desktop-zip'
+        artifactName: 'desktop-agent'
+        publishLocation: 'Container'
+      retryCountOnTaskFailure: 2
+
+- stage: PublishDesktop
+  displayName: 'Publish desktop update'
+  dependsOn:
+  - DesktopBuild
+  - Deploy
+  condition: and(succeeded('DesktopBuild'), succeeded('Deploy'))
+  jobs:
+  - job: UploadDesktopZip
+    displayName: 'Upload desktop zip to API'
+    pool:
+      name: 'Default'
+    steps:
+    - task: DownloadBuildArtifacts@0
+      displayName: 'Download desktop zip'
+      inputs:
+        artifactName: 'desktop-agent'
+        downloadPath: '$(Pipeline.Workspace)/desktop'
+
+    - script: |
+        set -euo pipefail
+        API_BASE="http://185.193.66.50:31247/api"
+        VERSION_CODE="${BUILD_BUILDID}"
+        VERSION_NAME="1.0.${BUILD_BUILDID}"
+        ZIP_PATH=`find "$PIPELINE_WORKSPACE/desktop" -name 'Anchor.Desktop-*.zip' -type f -print -quit`
+        if [ -z "$ZIP_PATH" ] || [ ! -f "$ZIP_PATH" ]; then
+          echo "ERROR: desktop zip was not in the desktop-agent artifact."
+          exit 1
+        fi
+
+        APP_RELEASE_TOKEN=`kubectl get secret pos-api-secrets -n "$KUBERNETES_NAMESPACE" -o jsonpath='{.data.AppRelease__UploadToken}' | base64 -d || true`
+        if [ -z "$APP_RELEASE_TOKEN" ]; then
+          echo "ERROR: App release token is missing from the cluster secret."
+          exit 1
+        fi
+
+        ready=0
+        for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+          if curl -fsS --max-time 10 "$API_BASE/health" >/dev/null; then
+            ready=1
+            break
+          fi
+          echo "API not ready (attempt ${attempt})."
+          sleep 10
+        done
+        if [ "$ready" -ne 1 ]; then
+          echo "ERROR: API health check failed. The zip is still in the desktop-agent artifact."
+          exit 1
+        fi
+
+        uploaded=0
+        for attempt in 1 2 3 4 5 6; do
+          HTTP_CODE=`curl -sS -o /tmp/desktop-release-response.json -w '%{http_code}' --max-time 600 \
+            -H "X-Release-Token: ${APP_RELEASE_TOKEN}" \
+            -F "version=${VERSION_NAME}" \
+            -F "versionCode=${VERSION_CODE}" \
+            -F "zip=@${ZIP_PATH};type=application/zip;filename=Anchor.Desktop-${VERSION_NAME}.zip" \
+            "${API_BASE}/desktop/release" || true`
+          echo "Upload attempt ${attempt} returned HTTP ${HTTP_CODE}."
+          if [ "$HTTP_CODE" = "201" ]; then
+            uploaded=1
+            break
+          fi
+          sleep 15
+        done
+        if [ "$uploaded" -ne 1 ]; then
+          echo "ERROR: The desktop update was not published."
+          if [ -f /tmp/desktop-release-response.json ]; then
+            cat /tmp/desktop-release-response.json
+            echo ""
+          fi
+          exit 1
+        fi
+        cat /tmp/desktop-release-response.json
+        echo ""
+        echo "Published desktop ${VERSION_NAME}."
+        echo "Download: ${API_BASE}/desktop/release/download"
+      displayName: 'Upload desktop zip to the API'
+      env:
+        PIPELINE_WORKSPACE: $(Pipeline.Workspace)
+        KUBERNETES_NAMESPACE: $(kubernetesNamespace)
 
 - stage: PublishRelease
   displayName: 'Publish phone update'
