@@ -22,6 +22,7 @@ import { useExecutionStore } from '../../store/useExecutionStore';
 import type { SessionLaunch } from '../../types/execution';
 import { AiBriefCard } from '../../components/today/AiBriefCard';
 import { TodayMealCard } from '../../components/meals/TodayMealCard';
+import { PhoneLockConsequenceCard } from '../../components/today/PhoneLockConsequenceCard';
 import { ActiveTimersBar } from '../../components/meals/ActiveTimersBar';
 import { ErrorBanner } from '../../components/shared/ErrorBanner';
 import { HydrationCard } from '../../components/today/HydrationCard';
@@ -132,6 +133,8 @@ export default function HomeScreen() {
         >
           <TodayHeader date={data.day.date} />
           {error ? <ErrorBanner message={error} onRetry={() => void fetchToday()} /> : null}
+
+          <PhoneLockConsequenceCard />
 
           {data.deadlineWarning ? <DeadlineWarningBanner warning={data.deadlineWarning} /> : null}
 

@@ -1,10 +1,13 @@
 package com.pos.mobile.phonelock
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.nfc.NfcAdapter
 import android.os.Build
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
@@ -36,6 +39,14 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
             map.putBoolean("deviceAdmin", com.pos.mobile.PhoneLock.isAdminActive(ctx))
             map.putBoolean("masterArmed", HardcoreLockPrefs.isMasterArmed(ctx))
             map.putBoolean("lockActive", HardcoreLockPrefs.isLockActive(ctx))
+            map.putBoolean("nfc", hasNfc())
+            map.putBoolean("exactAlarm", canScheduleExactAlarms())
+            map.putBoolean("writeSettings", canWriteSettings())
+            map.putBoolean("notificationPolicy", hasNotificationPolicyAccess())
+            map.putBoolean("camera", cameraGranted())
+            map.putBoolean("physicalKeyEnabled", HardcoreLockPrefs.isPhysicalKeyEnabled(ctx))
+            map.putBoolean("focusActive", HardcoreLockPrefs.isFocusActive(ctx))
+            map.putBoolean("missionAlarmEnabled", HardcoreLockPrefs.isMissionAlarmEnabled(ctx))
             promise.resolve(map)
         } catch (e: Exception) {
             promise.reject("PERM", e.message, e)
@@ -81,16 +92,31 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun openWriteSettings(promise: Promise) {
+        WindDownHelper.openWriteSettings(ctx)
+        promise.resolve(true)
+    }
+
+    @ReactMethod
+    fun openNotificationPolicySettings(promise: Promise) {
+        WindDownHelper.openNotificationPolicySettings(ctx)
+        promise.resolve(true)
+    }
+
+    @ReactMethod
     fun syncFromApi(promise: Promise) {
         PosApiClient.enqueue {
             try {
                 HardcoreLockApi.syncConfig(ctx)
                 val status = HardcoreLockApi.syncStatus(ctx)
                 OnTrackScheduler.ensureScheduled(ctx)
+                MissionAlarmScheduler.ensureScheduled(ctx)
+                WindDownHelper.tick(ctx)
                 val map = Arguments.createMap()
                 map.putBoolean("ok", status != null)
                 map.putBoolean("lockActive", HardcoreLockPrefs.isLockActive(ctx))
                 map.putBoolean("enabled", HardcoreLockPrefs.isEnabled(ctx))
+                map.putBoolean("focusActive", HardcoreLockPrefs.isFocusActive(ctx))
                 promise.resolve(map)
             } catch (e: Exception) {
                 promise.reject("SYNC", e.message, e)
@@ -116,6 +142,51 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
             } catch (e: Exception) {
                 promise.reject("LOCK", e.message, e)
             }
+        }
+    }
+
+    @ReactMethod
+    fun startFocus(minutes: Int, promise: Promise) {
+        PosApiClient.enqueue {
+            try {
+                val data = HardcoreLockApi.startFocus(ctx, if (minutes > 0) minutes else null)
+                if (data != null) {
+                    HardcoreLockPrefs.setMasterArmed(ctx, true)
+                    HardcoreLockEngine.presentLockScreen(ctx, null)
+                }
+                promise.resolve(data != null)
+            } catch (e: Exception) {
+                promise.reject("FOCUS", e.message, e)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun endFocus(finishedNote: String?, promise: Promise) {
+        PosApiClient.enqueue {
+            try {
+                val data = HardcoreLockApi.endFocus(ctx, finishedNote)
+                promise.resolve(data != null)
+            } catch (e: Exception) {
+                promise.reject("FOCUS", e.message, e)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun openScanKey(purpose: String?, promise: Promise) {
+        try {
+            val intent = Intent(ctx, ScanKeyActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(
+                    ScanKeyActivity.EXTRA_PURPOSE,
+                    purpose?.takeIf { it.isNotBlank() } ?: ScanKeyActivity.PURPOSE_UNLOCK
+                )
+            }
+            ctx.startActivity(intent)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("SCAN", e.message, e)
         }
     }
 
@@ -150,11 +221,14 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
                 val body = readableMapToJson(json)
                 val envelope = HardcoreLockApi.putJson(ctx, "phone-lock/config", body)
                 val data = envelope.optJSONObject("data")
-                if (data != null) {
-                    HardcoreLockPrefs.applyConfig(ctx, data)
-                    UsageCapMonitor.cacheCapsFromConfig(ctx, data)
+                // Config update may wrap in { config, pending, ... }
+                val config = data?.optJSONObject("config") ?: data
+                if (config != null) {
+                    HardcoreLockPrefs.applyConfig(ctx, config)
+                    UsageCapMonitor.cacheCapsFromConfig(ctx, config)
                 }
                 OnTrackScheduler.ensureScheduled(ctx)
+                MissionAlarmScheduler.ensureScheduled(ctx)
                 promise.resolve(true)
             } catch (e: Exception) {
                 promise.reject("CONFIG", e.message, e)
@@ -211,6 +285,10 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
         map.putInt("checklistRemaining", HardcoreLockPrefs.checklistRemaining(ctx))
         val rem = HardcoreLockPrefs.remainingSeconds(ctx)
         if (rem != null) map.putInt("remainingSeconds", rem) else map.putNull("remainingSeconds")
+        map.putBoolean("focusActive", HardcoreLockPrefs.isFocusActive(ctx))
+        map.putBoolean("physicalKeyEnabled", HardcoreLockPrefs.isPhysicalKeyEnabled(ctx))
+        map.putBoolean("frictionEnabled", HardcoreLockPrefs.isFrictionEnabled(ctx))
+        map.putBoolean("missionAlarmEnabled", HardcoreLockPrefs.isMissionAlarmEnabled(ctx))
         promise.resolve(map)
     }
 
@@ -230,5 +308,49 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
         if (Build.VERSION.SDK_INT < 33) return true
         return ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun cameraGranted(): Boolean {
+        return ctx.checkSelfPermission(android.Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun hasNfc(): Boolean {
+        return try {
+            NfcAdapter.getDefaultAdapter(ctx) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun canScheduleExactAlarms(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                am.canScheduleExactAlarms()
+            } else {
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun canWriteSettings(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Settings.System.canWrite(ctx)
+        } else {
+            true
+        }
+    }
+
+    private fun hasNotificationPolicyAccess(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        return try {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.isNotificationPolicyAccessGranted
+        } catch (_: Exception) {
+            false
+        }
     }
 }

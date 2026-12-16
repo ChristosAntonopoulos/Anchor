@@ -40,6 +40,64 @@ export type EmergencyEscape = {
   code: string;
 };
 
+export type PhysicalKeySettings = {
+  enabled: boolean;
+  requireForUnlock: boolean;
+  requireForLoosen: boolean;
+  allowEmergencyEscape: boolean;
+};
+
+export type CoolingOffSettings = {
+  enabled: boolean;
+  days: number;
+};
+
+export type EmergencyPassSettings = {
+  enabled: boolean;
+  minutes: number;
+  perWeek: number;
+};
+
+export type MissionAlarmSettings = {
+  enabled: boolean;
+  alarmMinutes: number;
+  reRingMinutes: number;
+  soundSeconds: number;
+};
+
+export type FocusSessionSettings = {
+  enabled: boolean;
+  defaultMinutes: number;
+};
+
+export type FrictionSettings = {
+  enabled: boolean;
+  baseWaitSeconds: number;
+  incrementSeconds: number;
+  maxWaitSeconds: number;
+  frictionPackages: string[];
+  dailyDeviceUnlockCap: number;
+  dailyAppOpenCap: number;
+  enforceCaps: boolean;
+};
+
+export type HabitPriceSettings = {
+  enabled: boolean;
+  bedtimeEarlierMinutes: number;
+  capsPercentReduction: number;
+  eodMinutes: number;
+};
+
+export type WindDownSettings = {
+  enabled: boolean;
+  startMinutes: number;
+  endMinutes: number;
+  dnd: boolean;
+  dim: boolean;
+  greyscale: boolean;
+  dimBrightness: number;
+};
+
 export type ActiveLock = {
   active: boolean;
   reason: string;
@@ -49,6 +107,107 @@ export type ActiveLock = {
   untilChecklistDone: boolean;
   manualOverrideUnlock: boolean;
   remainingSeconds?: number | null;
+};
+
+export type ActiveFocus = {
+  sessionId: string;
+  active: boolean;
+  startedAtUtc: string;
+  endsAtUtc: string;
+  minutes: number;
+  remainingSeconds?: number | null;
+};
+
+export type PendingChange = {
+  id: string;
+  summary: string;
+  patchJson: string;
+  queuedAtUtc: string;
+  appliesAtUtc: string;
+  countdownSeconds?: number | null;
+  status: string;
+};
+
+export type Consequence = {
+  localDate: string;
+  sourceDate: string;
+  missedHabits: string[];
+  missedChecklist: string[];
+  bedtimeEarlierMinutes: number;
+  capsPercentReduction: number;
+  summary: string;
+  active: boolean;
+};
+
+export type DailyCounters = {
+  localDate: string;
+  deviceUnlocks: number;
+  deviceUnlockCap: number;
+  appOpens: Record<string, number>;
+  appOpenCap: number;
+  lockTriggered: boolean;
+};
+
+export type MissionAlarmStatus = {
+  enabled: boolean;
+  alarmMinutes: number;
+  ackedToday: boolean;
+  ringing: boolean;
+  localDate: string;
+  reRingMinutes: number;
+  soundSeconds: number;
+};
+
+export type WindDownCapability = {
+  inWindow: boolean;
+  enabled: boolean;
+  dndAvailable: boolean;
+  dimAvailable: boolean;
+  greyscaleAvailable: boolean;
+  missing: string[];
+  settings: WindDownSettings;
+};
+
+export type PhoneLockKey = {
+  id: string;
+  kind: string;
+  label: string;
+  tokenHint: string;
+  active: boolean;
+  createdAt: string;
+  rotatedAtUtc?: string | null;
+};
+
+export type PrintableQr = {
+  keyId: string;
+  payload: string;
+  qrImageUrl: string;
+  label: string;
+};
+
+export type EmergencyPassStatus = {
+  enabled: boolean;
+  weekKey: string;
+  usedCount: number;
+  perWeek: number;
+  minutes: number;
+  available: boolean;
+  log: Array<{
+    id: string;
+    weekKey: string;
+    usedAtUtc: string;
+    minutes: number;
+    source: string;
+    note?: string | null;
+  }>;
+};
+
+export type ConfigUpdateResult = {
+  config: PhoneLockConfig;
+  pending: PendingChange[];
+  appliedImmediately: string[];
+  queuedLoosen: string[];
+  requiresPhysicalKey: boolean;
 };
 
 export type PhoneLockConfig = {
@@ -63,7 +222,18 @@ export type PhoneLockConfig = {
   dailyCaps: DailyAppCap[];
   dailyCapResetTime: string;
   emergency: EmergencyEscape;
+  physicalKey: PhysicalKeySettings;
+  coolingOff: CoolingOffSettings;
+  emergencyPass: EmergencyPassSettings;
+  missionAlarm: MissionAlarmSettings;
+  focusSession: FocusSessionSettings;
+  friction: FrictionSettings;
+  habitPrice: HabitPriceSettings;
+  windDown: WindDownSettings;
   activeLock?: ActiveLock | null;
+  activeFocus?: ActiveFocus | null;
+  pending?: PendingChange[];
+  todayConsequence?: Consequence | null;
 };
 
 export type PhoneLockStatus = {
@@ -82,6 +252,21 @@ export type PhoneLockStatus = {
   onTrack: OnTrackSettings;
   localDate: string;
   timezone: string;
+  physicalKey?: PhysicalKeySettings;
+  coolingOff?: CoolingOffSettings;
+  emergencyPass?: EmergencyPassSettings;
+  missionAlarm?: MissionAlarmSettings;
+  focusSession?: FocusSessionSettings;
+  friction?: FrictionSettings;
+  habitPrice?: HabitPriceSettings;
+  windDown?: WindDownSettings;
+  activeFocus?: ActiveFocus | null;
+  pending?: PendingChange[];
+  todayConsequence?: Consequence | null;
+  counters?: DailyCounters | null;
+  missionAlarmStatus?: MissionAlarmStatus | null;
+  requirePhysicalKeyForUnlock?: boolean;
+  windDownStatus?: WindDownCapability | null;
 };
 
 export type OnTrackCheckIn = {
@@ -126,4 +311,12 @@ export type PhoneLockPermissions = {
   deviceAdmin: boolean;
   masterArmed: boolean;
   lockActive: boolean;
+  nfc?: boolean;
+  exactAlarm?: boolean;
+  writeSettings?: boolean;
+  notificationPolicy?: boolean;
+  camera?: boolean;
+  physicalKeyEnabled?: boolean;
+  focusActive?: boolean;
+  missionAlarmEnabled?: boolean;
 };

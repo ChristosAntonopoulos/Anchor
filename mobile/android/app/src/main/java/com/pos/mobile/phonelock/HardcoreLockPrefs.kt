@@ -26,6 +26,22 @@ object HardcoreLockPrefs {
     private const val KEY_LAST_SYNC = "lastSyncMs"
     private const val KEY_MASTER_ARMED = "masterArmed"
 
+    // Wave 2
+    private const val KEY_PHYSICAL_KEY = "physicalKeyJson"
+    private const val KEY_COOLING_OFF = "coolingOffJson"
+    private const val KEY_EMERGENCY_PASS = "emergencyPassJson"
+    private const val KEY_MISSION_ALARM = "missionAlarmJson"
+    private const val KEY_FOCUS_SESSION = "focusSessionJson"
+    private const val KEY_FRICTION = "frictionJson"
+    private const val KEY_HABIT_PRICE = "habitPriceJson"
+    private const val KEY_WIND_DOWN = "windDownJson"
+    private const val KEY_ACTIVE_FOCUS = "activeFocusJson"
+    private const val KEY_MISSION_ALARM_STATUS = "missionAlarmStatusJson"
+    private const val KEY_REQUIRE_PHYSICAL_KEY = "requirePhysicalKeyForUnlock"
+    private const val KEY_MISSION_ACKED_DATE = "missionAlarmAckedLocalDate"
+    private const val KEY_FRICTION_PASS_UNTIL = "frictionPassUntilMs"
+    private const val KEY_FRICTION_PASS_PKG = "frictionPassPkg"
+
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -126,6 +142,121 @@ object HardcoreLockPrefs {
         }
     }
 
+    // --- Wave 2 accessors ---
+
+    private fun optObject(context: Context, key: String): JSONObject {
+        val raw = prefs(context).getString(key, "{}") ?: "{}"
+        return try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            JSONObject()
+        }
+    }
+
+    fun physicalKeyJson(context: Context): JSONObject = optObject(context, KEY_PHYSICAL_KEY)
+    fun coolingOffJson(context: Context): JSONObject = optObject(context, KEY_COOLING_OFF)
+    fun emergencyPassJson(context: Context): JSONObject = optObject(context, KEY_EMERGENCY_PASS)
+    fun missionAlarmJson(context: Context): JSONObject = optObject(context, KEY_MISSION_ALARM)
+    fun focusSessionJson(context: Context): JSONObject = optObject(context, KEY_FOCUS_SESSION)
+    fun frictionJson(context: Context): JSONObject = optObject(context, KEY_FRICTION)
+    fun habitPriceJson(context: Context): JSONObject = optObject(context, KEY_HABIT_PRICE)
+    fun windDownJson(context: Context): JSONObject = optObject(context, KEY_WIND_DOWN)
+    fun activeFocusJson(context: Context): JSONObject = optObject(context, KEY_ACTIVE_FOCUS)
+    fun missionAlarmStatusJson(context: Context): JSONObject = optObject(context, KEY_MISSION_ALARM_STATUS)
+
+    fun isPhysicalKeyEnabled(context: Context): Boolean =
+        physicalKeyJson(context).optBoolean("enabled", false)
+
+    fun requirePhysicalKeyForUnlock(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_REQUIRE_PHYSICAL_KEY, false)
+            || (isPhysicalKeyEnabled(context) && physicalKeyJson(context).optBoolean("requireForUnlock", true))
+
+    fun allowEmergencyEscape(context: Context): Boolean =
+        physicalKeyJson(context).optBoolean("allowEmergencyEscape", true)
+
+    fun isMissionAlarmEnabled(context: Context): Boolean =
+        isEnabled(context) && missionAlarmJson(context).optBoolean("enabled", false)
+
+    fun missionAlarmMinutes(context: Context): Int =
+        missionAlarmJson(context).optInt("alarmMinutes", 7 * 60 + 15)
+
+    fun missionReRingMinutes(context: Context): Int =
+        missionAlarmJson(context).optInt("reRingMinutes", 5).coerceIn(1, 60)
+
+    fun missionSoundSeconds(context: Context): Int =
+        missionAlarmJson(context).optInt("soundSeconds", 8).coerceIn(2, 30)
+
+    fun isMissionAckedToday(context: Context): Boolean {
+        val status = missionAlarmStatusJson(context)
+        if (status.optBoolean("ackedToday", false)) return true
+        val localDate = status.optString("localDate", "")
+        val stored = prefs(context).getString(KEY_MISSION_ACKED_DATE, "").orEmpty()
+        return localDate.isNotBlank() && stored == localDate
+    }
+
+    fun setMissionAckedLocalDate(context: Context, localDate: String) {
+        prefs(context).edit().putString(KEY_MISSION_ACKED_DATE, localDate).apply()
+    }
+
+    fun isFocusSessionEnabled(context: Context): Boolean =
+        focusSessionJson(context).optBoolean("enabled", false)
+
+    fun isFocusActive(context: Context): Boolean {
+        val focus = activeFocusJson(context)
+        if (!focus.optBoolean("active", false)) return false
+        val rem = focus.optInt("remainingSeconds", -1)
+        if (rem == 0) return false
+        return true
+    }
+
+    fun setActiveFocus(context: Context, focus: JSONObject?) {
+        prefs(context).edit()
+            .putString(KEY_ACTIVE_FOCUS, (focus ?: JSONObject()).toString())
+            .apply()
+    }
+
+    fun isFrictionEnabled(context: Context): Boolean =
+        isEnabled(context) && frictionJson(context).optBoolean("enabled", false)
+
+    fun frictionPackages(context: Context): Set<String> {
+        val arr = frictionJson(context).optJSONArray("frictionPackages") ?: return emptySet()
+        return buildSet {
+            for (i in 0 until arr.length()) {
+                val p = arr.optString(i)
+                if (p.isNotBlank()) add(p.lowercase())
+            }
+        }
+    }
+
+    /** True when friction should gate this package while unlocked. */
+    fun shouldApplyFriction(context: Context, packageName: String?): Boolean {
+        if (!isFrictionEnabled(context)) return false
+        if (packageName.isNullOrBlank()) return false
+        val pkg = packageName.lowercase()
+        if (HardcoreLockEngine.isAlwaysAllowed(context, pkg)) return false
+        if (isLockActive(context)) return false
+        val list = frictionPackages(context)
+        return if (list.isEmpty()) true else list.contains(pkg)
+    }
+
+    fun grantFrictionPass(context: Context, packageName: String, seconds: Int = 8) {
+        prefs(context).edit()
+            .putString(KEY_FRICTION_PASS_PKG, packageName.lowercase())
+            .putLong(KEY_FRICTION_PASS_UNTIL, System.currentTimeMillis() + seconds * 1000L)
+            .apply()
+    }
+
+    fun hasFrictionPass(context: Context, packageName: String?): Boolean {
+        if (packageName.isNullOrBlank()) return false
+        val pkg = packageName.lowercase()
+        val until = prefs(context).getLong(KEY_FRICTION_PASS_UNTIL, 0L)
+        val passPkg = prefs(context).getString(KEY_FRICTION_PASS_PKG, "").orEmpty()
+        return passPkg == pkg && System.currentTimeMillis() < until
+    }
+
+    fun isWindDownEnabled(context: Context): Boolean =
+        isEnabled(context) && windDownJson(context).optBoolean("enabled", false)
+
     fun applyStatus(context: Context, data: JSONObject) {
         val allow = data.optJSONArray("allowlistPackages") ?: JSONArray()
         val caps = data.optJSONArray("capLockedPackages") ?: JSONArray()
@@ -140,7 +271,7 @@ object HardcoreLockPrefs {
             }
             else -> 0L
         }
-        prefs(context).edit()
+        val editor = prefs(context).edit()
             .putBoolean(KEY_ENABLED, data.optBoolean("enabled", false))
             .putBoolean(KEY_STRICT, data.optBoolean("strictMode", false))
             .putBoolean(KEY_LOCK_ACTIVE, data.optBoolean("lockActive", false))
@@ -156,7 +287,16 @@ object HardcoreLockPrefs {
             .putString(KEY_ESCAPE_CODE, emergency.optString("code", "7291"))
             .putString(KEY_ON_TRACK_JSON, onTrack.toString())
             .putLong(KEY_LAST_SYNC, System.currentTimeMillis())
-            .apply()
+
+        putWave2From(editor, data)
+
+        val missionStatus = data.optJSONObject("missionAlarmStatus")
+        if (missionStatus != null && missionStatus.optBoolean("ackedToday", false)) {
+            val ld = missionStatus.optString("localDate", "")
+            if (ld.isNotBlank()) editor.putString(KEY_MISSION_ACKED_DATE, ld)
+        }
+
+        editor.apply()
     }
 
     fun applyConfig(context: Context, data: JSONObject) {
@@ -171,24 +311,56 @@ object HardcoreLockPrefs {
         val emergency = data.optJSONObject("emergency") ?: JSONObject()
         val onTrack = data.optJSONObject("onTrack") ?: JSONObject()
         val active = data.optJSONObject("activeLock")
-        prefs(context).edit()
+        val editor = prefs(context).edit()
             .putBoolean(KEY_ENABLED, data.optBoolean("enabled", false))
             .putBoolean(KEY_STRICT, data.optBoolean("strictMode", false))
             .putString(KEY_ALLOWLIST, allowArr.toString())
             .putInt(KEY_HOLD_SECONDS, emergency.optInt("holdSeconds", 8))
             .putString(KEY_ESCAPE_CODE, emergency.optString("code", "7291"))
             .putString(KEY_ON_TRACK_JSON, onTrack.toString())
-            .apply {
-                if (active != null) {
-                    putBoolean(KEY_LOCK_ACTIVE, active.optBoolean("active", false))
-                    putString(KEY_REASON, active.optString("reason", "Phone lock"))
-                    putString(KEY_SOURCE, active.optString("source", ""))
-                    putBoolean(KEY_UNTIL_CHECKLIST, active.optBoolean("untilChecklistDone", false))
-                    val rem = active.optInt("remainingSeconds", -1)
-                    putLong(KEY_ENDS_AT, if (rem > 0) System.currentTimeMillis() + rem * 1000L else 0L)
-                }
+
+        putWave2From(editor, data)
+
+        if (active != null) {
+            editor.putBoolean(KEY_LOCK_ACTIVE, active.optBoolean("active", false))
+            editor.putString(KEY_REASON, active.optString("reason", "Phone lock"))
+            editor.putString(KEY_SOURCE, active.optString("source", ""))
+            editor.putBoolean(KEY_UNTIL_CHECKLIST, active.optBoolean("untilChecklistDone", false))
+            val rem = active.optInt("remainingSeconds", -1)
+            editor.putLong(KEY_ENDS_AT, if (rem > 0) System.currentTimeMillis() + rem * 1000L else 0L)
+        }
+        editor.apply()
+    }
+
+    private fun putWave2From(editor: android.content.SharedPreferences.Editor, data: JSONObject) {
+        fun putObj(key: String, field: String) {
+            val obj = data.optJSONObject(field)
+            if (obj != null) editor.putString(key, obj.toString())
+        }
+        putObj(KEY_PHYSICAL_KEY, "physicalKey")
+        putObj(KEY_COOLING_OFF, "coolingOff")
+        putObj(KEY_EMERGENCY_PASS, "emergencyPass")
+        putObj(KEY_MISSION_ALARM, "missionAlarm")
+        putObj(KEY_FOCUS_SESSION, "focusSession")
+        putObj(KEY_FRICTION, "friction")
+        putObj(KEY_HABIT_PRICE, "habitPrice")
+        putObj(KEY_WIND_DOWN, "windDown")
+        putObj(KEY_ACTIVE_FOCUS, "activeFocus")
+        putObj(KEY_MISSION_ALARM_STATUS, "missionAlarmStatus")
+        if (data.has("requirePhysicalKeyForUnlock")) {
+            editor.putBoolean(
+                KEY_REQUIRE_PHYSICAL_KEY,
+                data.optBoolean("requirePhysicalKeyForUnlock", false)
+            )
+        } else {
+            val pk = data.optJSONObject("physicalKey")
+            if (pk != null) {
+                editor.putBoolean(
+                    KEY_REQUIRE_PHYSICAL_KEY,
+                    pk.optBoolean("enabled", false) && pk.optBoolean("requireForUnlock", true)
+                )
             }
-            .apply()
+        }
     }
 
     fun setLocalLock(

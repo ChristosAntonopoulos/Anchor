@@ -10,35 +10,57 @@ import {
   Alert,
   RefreshControl,
   Platform,
+  Image,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing, typography, borderRadius } from '../../constants/designTokens';
 import type {
+  EmergencyPassStatus,
   OnTrackScore,
+  PendingChange,
   PhoneLockConfig,
+  PhoneLockKey,
   PhoneLockPermissions,
   PhoneLockStatus,
+  PrintableQr,
   UsageVsCap,
 } from '../../types/phoneLock';
 import {
+  cancelPendingChange,
   deleteCap,
+  endFocusSession,
+  fetchEmergencyPassStatus,
   fetchOnTrackScore,
+  fetchPendingChanges,
   fetchPhoneLockConfig,
+  fetchPhoneLockKeys,
   fetchPhoneLockStatus,
+  fetchPrintableQr,
   fetchUsageVsCap,
   manualPhoneLock,
+  registerPhoneLockKey,
+  rotatePhoneLockKey,
+  startFocusSession,
   updatePhoneLockConfig,
+  updatePhoneLockConfigDetailed,
   upsertAllowlistEntry,
   upsertCap,
+  useEmergencyPass,
 } from '../../services/phoneLockApi';
 import {
+  endNativeFocus,
   getPhoneLockPermissions,
   hasPhoneLockNative,
+  openNativeScanKey,
   openPhoneLockAccessibilitySettings,
+  openPhoneLockNotificationPolicySettings,
   openPhoneLockNotificationSettings,
   openPhoneLockOverlaySettings,
   openPhoneLockUsageAccessSettings,
+  openPhoneLockWriteSettings,
   startInstantPhoneLock,
+  startNativeFocus,
   syncPhoneLockFromApi,
 } from '../../services/phoneLockNative';
 import { formatMinutes } from '../../utils/phoneLockFormat';
@@ -64,31 +86,78 @@ function PermRow({
   );
 }
 
+function ToggleRow({
+  label,
+  meta,
+  value,
+  onChange,
+}: {
+  label: string;
+  meta?: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <View style={styles.row}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.label}>{label}</Text>
+        {meta ? <Text style={styles.meta}>{meta}</Text> : null}
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ false: colors.border, true: colors.primary }}
+      />
+    </View>
+  );
+}
+
+function formatCountdown(seconds?: number | null): string {
+  if (seconds == null || seconds <= 0) return 'due';
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  if (d > 0) return `${d}d ${h}h`;
+  const m = Math.floor((seconds % 3600) / 60);
+  return `${h}h ${m}m`;
+}
+
 export default function PhoneLockScreen() {
   const [config, setConfig] = useState<PhoneLockConfig | null>(null);
   const [status, setStatus] = useState<PhoneLockStatus | null>(null);
   const [perms, setPerms] = useState<PhoneLockPermissions | null>(null);
   const [score, setScore] = useState<OnTrackScore | null>(null);
   const [usage, setUsage] = useState<UsageVsCap | null>(null);
+  const [keys, setKeys] = useState<PhoneLockKey[]>([]);
+  const [pending, setPending] = useState<PendingChange[]>([]);
+  const [pass, setPass] = useState<EmergencyPassStatus | null>(null);
+  const [printable, setPrintable] = useState<PrintableQr | null>(null);
   const [busy, setBusy] = useState(false);
   const [newPkg, setNewPkg] = useState('');
   const [capPkg, setCapPkg] = useState('');
   const [capMinutes, setCapMinutes] = useState('30');
   const [instantMinutes, setInstantMinutes] = useState('30');
+  const [focusNote, setFocusNote] = useState('');
+  const [frictionPkg, setFrictionPkg] = useState('');
 
   const refresh = useCallback(async () => {
     setBusy(true);
     try {
-      const [c, s, sc, u] = await Promise.all([
+      const [c, s, sc, u, k, p, ep] = await Promise.all([
         fetchPhoneLockConfig(),
         fetchPhoneLockStatus(),
         fetchOnTrackScore().catch(() => null),
         fetchUsageVsCap().catch(() => null),
+        fetchPhoneLockKeys().catch(() => []),
+        fetchPendingChanges().catch(() => []),
+        fetchEmergencyPassStatus().catch(() => null),
       ]);
       setConfig(c);
       setStatus(s);
       setScore(sc);
       setUsage(u);
+      setKeys(k);
+      setPending(p.length ? p : c.pending ?? []);
+      setPass(ep);
       if (hasPhoneLockNative()) {
         await syncPhoneLockFromApi();
         setPerms(await getPhoneLockPermissions());
@@ -107,8 +176,17 @@ export default function PhoneLockScreen() {
   const patch = async (body: Record<string, unknown>) => {
     setBusy(true);
     try {
-      const next = await updatePhoneLockConfig(body);
-      setConfig(next);
+      const result = await updatePhoneLockConfigDetailed(body);
+      setConfig(result.config);
+      setPending(result.pending);
+      if (result.queuedLoosen?.length) {
+        Alert.alert(
+          'Cooling-off',
+          `Looser change queued (${result.queuedLoosen.join(', ')}). Applies after ${
+            result.config.coolingOff?.days ?? 7
+          } days unless cancelled.`
+        );
+      }
       setStatus(await fetchPhoneLockStatus());
       if (hasPhoneLockNative()) await syncPhoneLockFromApi();
     } catch (error) {
@@ -126,6 +204,47 @@ export default function PhoneLockScreen() {
     );
   }
 
+  const physicalKey = config.physicalKey ?? {
+    enabled: false,
+    requireForUnlock: true,
+    requireForLoosen: true,
+    allowEmergencyEscape: true,
+  };
+  const coolingOff = config.coolingOff ?? { enabled: false, days: 7 };
+  const emergencyPass = config.emergencyPass ?? { enabled: false, minutes: 15, perWeek: 1 };
+  const missionAlarm = config.missionAlarm ?? {
+    enabled: false,
+    alarmMinutes: 7 * 60 + 15,
+    reRingMinutes: 5,
+    soundSeconds: 8,
+  };
+  const focusSession = config.focusSession ?? { enabled: false, defaultMinutes: 30 };
+  const friction = config.friction ?? {
+    enabled: false,
+    baseWaitSeconds: 5,
+    incrementSeconds: 5,
+    maxWaitSeconds: 60,
+    frictionPackages: [],
+    dailyDeviceUnlockCap: 40,
+    dailyAppOpenCap: 12,
+    enforceCaps: true,
+  };
+  const habitPrice = config.habitPrice ?? {
+    enabled: false,
+    bedtimeEarlierMinutes: 30,
+    capsPercentReduction: 20,
+    eodMinutes: 23 * 60,
+  };
+  const windDown = config.windDown ?? {
+    enabled: false,
+    startMinutes: 23 * 60 + 30,
+    endMinutes: 7 * 60 + 15,
+    dnd: true,
+    dim: true,
+    greyscale: true,
+    dimBrightness: 0.15,
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
       <ScrollView
@@ -134,8 +253,8 @@ export default function PhoneLockScreen() {
       >
         <Text style={styles.hero}>Phone Lock</Text>
         <Text style={styles.sub}>
-          Calls-only hardcore lock. Defaults ship disabled until you grant permissions and turn
-          schedules on.
+          Hardcore lock + wave 2. Features ship disabled; toggle individually. Escape code is set in
+          config.emergency (API) — hold+code is bug escape only when physical key is on.
         </Text>
 
         <View style={styles.card}>
@@ -150,13 +269,23 @@ export default function PhoneLockScreen() {
           {status?.remainingSeconds != null ? (
             <Text style={styles.meta}>Time left: {Math.ceil(status.remainingSeconds / 60)} min</Text>
           ) : null}
-          {status?.checklistRemaining ? (
-            <Text style={styles.meta}>Checklist remaining: {status.checklistRemaining}</Text>
+          {status?.todayConsequence?.active ? (
+            <Text style={styles.meta}>Consequence: {status.todayConsequence.summary}</Text>
+          ) : null}
+          {status?.activeFocus?.active ? (
+            <Text style={styles.meta}>
+              Focus active — {Math.ceil((status.activeFocus.remainingSeconds ?? 0) / 60)} min left
+            </Text>
           ) : null}
           {score ? (
             <Text style={styles.meta}>
               On-track today: {score.scorePercent}% ({score.yesCount} yes / {score.noCount} no /{' '}
               {score.missCount} miss)
+            </Text>
+          ) : null}
+          {status?.counters ? (
+            <Text style={styles.meta}>
+              Unlocks today: {status.counters.deviceUnlocks}/{status.counters.deviceUnlockCap}
             </Text>
           ) : null}
         </View>
@@ -183,13 +312,29 @@ export default function PhoneLockScreen() {
                 onGrant={() => void openPhoneLockOverlaySettings()}
               />
               <PermRow
-                label="Notifications (on-track heads-up)"
+                label="Notifications (on-track / mission alarm)"
                 granted={Boolean(perms?.notifications)}
                 onGrant={() => void openPhoneLockNotificationSettings()}
               />
+              <PermRow
+                label="Exact alarms (mission alarm)"
+                granted={Boolean(perms?.exactAlarm)}
+                onGrant={() => void Linking.openSettings()}
+              />
+              <PermRow
+                label="DND access (wind-down)"
+                granted={Boolean(perms?.notificationPolicy)}
+                onGrant={() => void openPhoneLockNotificationPolicySettings()}
+              />
+              <PermRow
+                label="Write settings (dim)"
+                granted={Boolean(perms?.writeSettings)}
+                onGrant={() => void openPhoneLockWriteSettings()}
+              />
               <Text style={styles.meta}>
-                After Accessibility is on, Anchor arms the lock engine. Emergency escape: hold +
-                code ({config.emergency.code || 'none'}).
+                NFC hardware: {perms?.nfc ? 'available' : 'none'}. Camera for QR:{' '}
+                {perms?.camera ? 'granted' : 'needed when scanning'}. Greyscale needs secure-settings
+                (usually unavailable — app reports what’s missing).
               </Text>
             </>
           )}
@@ -197,75 +342,293 @@ export default function PhoneLockScreen() {
 
         <View style={styles.card}>
           <Text style={styles.section}>2. Master + strict</Text>
+          <ToggleRow
+            label="Enable Phone Lock"
+            value={config.enabled}
+            onChange={(v) => void patch({ enabled: v })}
+          />
+          <ToggleRow
+            label="Strict (block Settings / installer)"
+            value={config.strictMode}
+            onChange={(v) => void patch({ strictMode: v })}
+          />
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.section}>3. Physical key (NFC / QR)</Text>
+          <ToggleRow
+            label="Require physical key"
+            meta="Unlock early / loosen settings via registered NFC or QR"
+            value={physicalKey.enabled}
+            onChange={(v) => void patch({ physicalKey: { ...physicalKey, enabled: v } })}
+          />
+          {keys.map((k) => (
+            <View key={k.id} style={styles.capRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.label}>
+                  {k.label} · {k.kind.toUpperCase()}
+                </Text>
+                <Text style={styles.meta}>{k.tokenHint}</Text>
+              </View>
+              {k.kind === 'qr' ? (
+                <Pressable
+                  onPress={() => {
+                    void rotatePhoneLockKey(k.id).then(() => refresh());
+                  }}
+                >
+                  <Text style={styles.secondaryBtnText}>Rotate</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ))}
           <View style={styles.row}>
-            <Text style={styles.label}>Enable Phone Lock</Text>
-            <Switch
-              value={config.enabled}
-              onValueChange={(v) => void patch({ enabled: v })}
-              trackColor={{ false: colors.border, true: colors.primary }}
-            />
+            <Pressable
+              style={styles.secondaryBtn}
+              onPress={() => {
+                void registerPhoneLockKey({ kind: 'qr', label: 'Printable QR' }).then(() =>
+                  refresh()
+                );
+              }}
+            >
+              <Text style={styles.secondaryBtnText}>Mint QR</Text>
+            </Pressable>
+            <Pressable
+              style={styles.secondaryBtn}
+              onPress={() => {
+                void openNativeScanKey('register');
+              }}
+            >
+              <Text style={styles.secondaryBtnText}>Scan / NFC</Text>
+            </Pressable>
+            <Pressable
+              style={styles.primaryBtn}
+              onPress={() => {
+                void fetchPrintableQr().then(setPrintable);
+              }}
+            >
+              <Text style={styles.primaryBtnText}>Printable</Text>
+            </Pressable>
           </View>
+          {printable ? (
+            <View style={{ gap: 8, alignItems: 'center' }}>
+              <Image
+                source={{ uri: printable.qrImageUrl }}
+                style={{ width: 200, height: 200, backgroundColor: '#fff' }}
+              />
+              <Text style={styles.meta} selectable>
+                {printable.payload}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.section}>4. Cooling-off ({coolingOff.days}d on loosen)</Text>
+          <ToggleRow
+            label="7-day cooling-off"
+            meta="Easier changes queue; tightening applies now"
+            value={coolingOff.enabled}
+            onChange={(v) => void patch({ coolingOff: { ...coolingOff, enabled: v } })}
+          />
+          {pending.map((p) => (
+            <View key={p.id} style={styles.capRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.label}>{p.summary}</Text>
+                <Text style={styles.meta}>Applies in {formatCountdown(p.countdownSeconds)}</Text>
+              </View>
+              <Pressable
+                onPress={() => {
+                  void cancelPendingChange(p.id).then(setPending);
+                }}
+              >
+                <Text style={styles.danger}>Cancel</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.section}>5. Emergency pass (1× / week)</Text>
+          <ToggleRow
+            label="Weekly emergency pass"
+            meta={`Default ${emergencyPass.minutes} min unlock`}
+            value={emergencyPass.enabled}
+            onChange={(v) => void patch({ emergencyPass: { ...emergencyPass, enabled: v } })}
+          />
+          {pass ? (
+            <Text style={styles.meta}>
+              {pass.weekKey}: used {pass.usedCount}/{pass.perWeek}
+              {pass.available ? ' — available' : ' — exhausted'}
+            </Text>
+          ) : null}
+          <Pressable
+            style={styles.primaryBtn}
+            onPress={() => {
+              void useEmergencyPass({ source: 'in_app' })
+                .then(() => refresh())
+                .catch((e) => Alert.alert('Pass', e instanceof Error ? e.message : 'Failed'));
+            }}
+          >
+            <Text style={styles.primaryBtnText}>Use emergency pass</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.section}>6. Mission alarm</Text>
+          <ToggleRow
+            label="Mission alarm"
+            meta={`Exact ${formatMinutes(missionAlarm.alarmMinutes)} — stop by scanning key in another room`}
+            value={missionAlarm.enabled}
+            onChange={(v) => void patch({ missionAlarm: { ...missionAlarm, enabled: v } })}
+          />
+          {status?.missionAlarmStatus ? (
+            <Text style={styles.meta}>
+              Today: {status.missionAlarmStatus.ackedToday ? 'acked' : 'not acked'}
+              {status.missionAlarmStatus.ringing ? ' · RINGING' : ''}
+            </Text>
+          ) : null}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.section}>7. Focus session</Text>
+          <ToggleRow
+            label="Focus sessions"
+            meta={`One-tap ${focusSession.defaultMinutes} min; non-allowlisted open fails → lock rest`}
+            value={focusSession.enabled}
+            onChange={(v) => void patch({ focusSession: { ...focusSession, enabled: v } })}
+          />
           <View style={styles.row}>
-            <Text style={styles.label}>Strict (block Settings / installer)</Text>
-            <Switch
-              value={config.strictMode}
-              onValueChange={(v) => void patch({ strictMode: v })}
-              trackColor={{ false: colors.border, true: colors.primary }}
+            <Pressable
+              style={styles.primaryBtn}
+              onPress={() => {
+                void (async () => {
+                  await updatePhoneLockConfig({ enabled: true });
+                  await startFocusSession(focusSession.defaultMinutes);
+                  if (hasPhoneLockNative()) await startNativeFocus(focusSession.defaultMinutes);
+                  await refresh();
+                })();
+              }}
+            >
+              <Text style={styles.primaryBtnText}>Start focus</Text>
+            </Pressable>
+          </View>
+          {status?.activeFocus?.active ? (
+            <>
+              <TextInput
+                style={styles.input}
+                value={focusNote}
+                onChangeText={setFocusNote}
+                placeholder="What did you finish?"
+                placeholderTextColor={colors.textSecondary}
+              />
+              <Pressable
+                style={styles.secondaryBtn}
+                onPress={() => {
+                  void (async () => {
+                    await endFocusSession(focusNote.trim() || undefined);
+                    if (hasPhoneLockNative()) await endNativeFocus(focusNote.trim() || undefined);
+                    setFocusNote('');
+                    await refresh();
+                  })();
+                }}
+              >
+                <Text style={styles.secondaryBtnText}>End focus + log</Text>
+              </Pressable>
+            </>
+          ) : null}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.section}>8. Friction + pickup caps</Text>
+          <ToggleRow
+            label="Pause before bad apps"
+            meta={`${friction.baseWaitSeconds}s +${friction.incrementSeconds}s per open · unlocks ${friction.dailyDeviceUnlockCap}/day · opens ${friction.dailyAppOpenCap}/app`}
+            value={friction.enabled}
+            onChange={(v) => void patch({ friction: { ...friction, enabled: v } })}
+          />
+          {(friction.frictionPackages ?? []).map((pkg) => (
+            <Text key={pkg} style={styles.listItem}>
+              {pkg}
+            </Text>
+          ))}
+          <View style={styles.row}>
+            <TextInput
+              style={[styles.input, { flex: 1 }]}
+              value={frictionPkg}
+              onChangeText={setFrictionPkg}
+              autoCapitalize="none"
+              placeholder="com.example.app"
+              placeholderTextColor={colors.textSecondary}
             />
+            <Pressable
+              style={styles.secondaryBtn}
+              onPress={() => {
+                if (!frictionPkg.trim()) return;
+                const next = Array.from(
+                  new Set([...(friction.frictionPackages ?? []), frictionPkg.trim().toLowerCase()])
+                );
+                void patch({ friction: { ...friction, frictionPackages: next } }).then(() =>
+                  setFrictionPkg('')
+                );
+              }}
+            >
+              <Text style={styles.secondaryBtnText}>Add</Text>
+            </Pressable>
           </View>
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.section}>3. Schedules</Text>
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Bedtime</Text>
-              <Text style={styles.meta}>
-                {formatMinutes(config.bedtime.startMinutes)}–
-                {formatMinutes(config.bedtime.endMinutes)} (default 00:00–07:15)
-              </Text>
-            </View>
-            <Switch
-              value={config.bedtime.enabled}
-              onValueChange={(v) =>
-                void patch({ bedtime: { ...config.bedtime, enabled: v } })
-              }
-              trackColor={{ false: colors.border, true: colors.primary }}
-            />
-          </View>
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Morning until checklist done</Text>
-              <Text style={styles.meta}>Locks until Better-items for today are finished</Text>
-            </View>
-            <Switch
-              value={config.morningUntilChecklist.enabled}
-              onValueChange={(v) =>
-                void patch({
-                  morningUntilChecklist: { ...config.morningUntilChecklist, enabled: v },
-                })
-              }
-              trackColor={{ false: colors.border, true: colors.primary }}
-            />
-          </View>
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>On-track chime</Text>
-              <Text style={styles.meta}>
-                Mon–Sat {formatMinutes(config.onTrack.startMinutes)}–
-                {formatMinutes(config.onTrack.endMinutes)} every {config.onTrack.intervalMinutes}m
-              </Text>
-            </View>
-            <Switch
-              value={config.onTrack.enabled}
-              onValueChange={(v) => void patch({ onTrack: { ...config.onTrack, enabled: v } })}
-              trackColor={{ false: colors.border, true: colors.primary }}
-            />
-          </View>
+          <Text style={styles.section}>9. Price for missed habits</Text>
+          <ToggleRow
+            label="Next-day consequence"
+            meta={`+${habitPrice.bedtimeEarlierMinutes}m earlier bedtime or caps −${habitPrice.capsPercentReduction}%`}
+            value={habitPrice.enabled}
+            onChange={(v) => void patch({ habitPrice: { ...habitPrice, enabled: v } })}
+          />
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.section}>4. Instant lock</Text>
+          <Text style={styles.section}>10. Bedtime wind-down</Text>
+          <ToggleRow
+            label="Wind-down"
+            meta={`From ${formatMinutes(windDown.startMinutes)} — DND + dim + greyscale if possible`}
+            value={windDown.enabled}
+            onChange={(v) => void patch({ windDown: { ...windDown, enabled: v } })}
+          />
+          {status?.windDownStatus?.missing?.length ? (
+            <Text style={styles.meta}>Missing: {status.windDownStatus.missing.join('; ')}</Text>
+          ) : (
+            <Text style={styles.meta}>Capability reported on device sync.</Text>
+          )}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.section}>11. Schedules (wave 1)</Text>
+          <ToggleRow
+            label="Bedtime"
+            meta={`${formatMinutes(config.bedtime.startMinutes)}–${formatMinutes(config.bedtime.endMinutes)}`}
+            value={config.bedtime.enabled}
+            onChange={(v) => void patch({ bedtime: { ...config.bedtime, enabled: v } })}
+          />
+          <ToggleRow
+            label="Morning until checklist done"
+            value={config.morningUntilChecklist.enabled}
+            onChange={(v) =>
+              void patch({
+                morningUntilChecklist: { ...config.morningUntilChecklist, enabled: v },
+              })
+            }
+          />
+          <ToggleRow
+            label="On-track chime"
+            meta={`Mon–Sat ${formatMinutes(config.onTrack.startMinutes)}–${formatMinutes(config.onTrack.endMinutes)}`}
+            value={config.onTrack.enabled}
+            onChange={(v) => void patch({ onTrack: { ...config.onTrack, enabled: v } })}
+          />
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.section}>12. Instant lock</Text>
           <View style={styles.row}>
             <TextInput
               style={styles.input}
@@ -299,10 +662,8 @@ export default function PhoneLockScreen() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.section}>5. Allowlist</Text>
-          <Text style={styles.meta}>
-            Phone, Emergency, Contacts, and Anchor are always protected.
-          </Text>
+          <Text style={styles.section}>13. Allowlist</Text>
+          <Text style={styles.meta}>Phone, Emergency, Contacts, and Anchor are always protected.</Text>
           {config.allowlist.map((entry) => (
             <Text key={entry.packageName} style={styles.listItem}>
               {entry.label} · {entry.packageName}
@@ -334,19 +695,20 @@ export default function PhoneLockScreen() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.section}>6. Daily caps (worst apps)</Text>
-          <Text style={styles.meta}>
-            Reset at {config.dailyCapResetTime} Athens. Seed empty — add caps below.
-          </Text>
-          {(usage?.apps ?? config.dailyCaps.map((c) => ({
-            capId: c.id,
-            packageName: c.packageName,
-            label: c.label,
-            minutesPerDay: c.minutesPerDay,
-            usedMinutes: 0,
-            remainingMinutes: c.minutesPerDay,
-            capHit: false,
-          }))).map((row) => (
+          <Text style={styles.section}>14. Daily caps (worst apps)</Text>
+          <Text style={styles.meta}>Reset at {config.dailyCapResetTime} Athens.</Text>
+          {(
+            usage?.apps ??
+            config.dailyCaps.map((c) => ({
+              capId: c.id,
+              packageName: c.packageName,
+              label: c.label,
+              minutesPerDay: c.minutesPerDay,
+              usedMinutes: 0,
+              remainingMinutes: c.minutesPerDay,
+              capHit: false,
+            }))
+          ).map((row) => (
             <View key={row.capId || row.packageName} style={styles.capRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.label}>{row.label || row.packageName}</Text>

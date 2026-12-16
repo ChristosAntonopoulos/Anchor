@@ -322,6 +322,59 @@ public static class MongoDbConfiguration
                     .Ascending(x => x.UserId)
                     .Ascending(x => x.LocalDate),
                 new CreateIndexOptions { Unique = true }));
+
+        var phoneLockKeys = database.GetCollection<POS.Core.Entities.PhoneLock.PhoneLockKey>("phoneLockKeys");
+        phoneLockKeys.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.PhoneLock.PhoneLockKey>(
+                Builders<POS.Core.Entities.PhoneLock.PhoneLockKey>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.Token),
+                new CreateIndexOptions { Unique = true }));
+
+        var phoneLockPending = database.GetCollection<POS.Core.Entities.PhoneLock.PhoneLockPendingChange>("phoneLockPendingChanges");
+        phoneLockPending.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.PhoneLock.PhoneLockPendingChange>(
+                Builders<POS.Core.Entities.PhoneLock.PhoneLockPendingChange>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.Status)
+                    .Ascending(x => x.AppliesAtUtc)));
+
+        var phoneLockPassLogs = database.GetCollection<POS.Core.Entities.PhoneLock.PhoneLockEmergencyPassLog>("phoneLockEmergencyPassLogs");
+        phoneLockPassLogs.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.PhoneLock.PhoneLockEmergencyPassLog>(
+                Builders<POS.Core.Entities.PhoneLock.PhoneLockEmergencyPassLog>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.WeekKey)));
+
+        var phoneLockFocus = database.GetCollection<POS.Core.Entities.PhoneLock.PhoneLockFocusSession>("phoneLockFocusSessions");
+        phoneLockFocus.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.PhoneLock.PhoneLockFocusSession>(
+                Builders<POS.Core.Entities.PhoneLock.PhoneLockFocusSession>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Descending(x => x.StartedAtUtc)));
+
+        var phoneLockCounters = database.GetCollection<POS.Core.Entities.PhoneLock.PhoneLockDailyCounters>("phoneLockDailyCounters");
+        phoneLockCounters.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.PhoneLock.PhoneLockDailyCounters>(
+                Builders<POS.Core.Entities.PhoneLock.PhoneLockDailyCounters>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.LocalDate),
+                new CreateIndexOptions { Unique = true }));
+
+        var phoneLockConsequences = database.GetCollection<POS.Core.Entities.PhoneLock.PhoneLockConsequenceDay>("phoneLockConsequenceDays");
+        phoneLockConsequences.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.PhoneLock.PhoneLockConsequenceDay>(
+                Builders<POS.Core.Entities.PhoneLock.PhoneLockConsequenceDay>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.LocalDate),
+                new CreateIndexOptions { Unique = true }));
+
+        var phoneLockEvents = database.GetCollection<POS.Core.Entities.PhoneLock.PhoneLockEventLog>("phoneLockEventLogs");
+        phoneLockEvents.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.PhoneLock.PhoneLockEventLog>(
+                Builders<POS.Core.Entities.PhoneLock.PhoneLockEventLog>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Descending(x => x.AtUtc)));
     }
 
     /// <summary>

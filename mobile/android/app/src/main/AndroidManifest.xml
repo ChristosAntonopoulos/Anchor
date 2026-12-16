@@ -20,6 +20,11 @@
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
   <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+  <uses-permission android:name="android.permission.NFC"/>
+  <uses-permission android:name="android.permission.CAMERA"/>
+  <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions"/>
+  <uses-feature android:name="android.hardware.nfc" android:required="false"/>
+  <uses-feature android:name="android.hardware.camera" android:required="false"/>
   <queries>
     <package android:name="com.google.android.apps.walletnfcrel"/>
     <package android:name="com.openai.chatgpt"/>
@@ -99,9 +104,58 @@
         android:showWhenLocked="true"
         android:turnScreenOn="true"
         android:screenOrientation="portrait"/>
+    <activity
+        android:name=".phonelock.ScanKeyActivity"
+        android:exported="false"
+        android:excludeFromRecents="true"
+        android:launchMode="singleTop"
+        android:taskAffinity=""
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:showWhenLocked="true"
+        android:turnScreenOn="true"
+        android:screenOrientation="portrait"
+        android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode">
+      <intent-filter>
+        <action android:name="android.nfc.action.TAG_DISCOVERED"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+    </activity>
+    <activity
+        android:name=".phonelock.MissionAlarmActivity"
+        android:exported="false"
+        android:excludeFromRecents="true"
+        android:launchMode="singleInstance"
+        android:taskAffinity="com.pos.mobile.missionalarm"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:showWhenLocked="true"
+        android:turnScreenOn="true"
+        android:screenOrientation="portrait"
+        android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode"/>
+    <activity
+        android:name=".phonelock.FrictionWaitActivity"
+        android:exported="false"
+        android:excludeFromRecents="true"
+        android:launchMode="singleTop"
+        android:taskAffinity=""
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:screenOrientation="portrait"/>
+    <activity
+        android:name="com.journeyapps.barcodescanner.CaptureActivity"
+        android:screenOrientation="fullSensor"
+        tools:replace="screenOrientation"/>
     <receiver
         android:name=".phonelock.OnTrackAlarmReceiver"
         android:exported="false"/>
+    <receiver
+        android:name=".phonelock.MissionAlarmReceiver"
+        android:exported="false"/>
+    <receiver
+        android:name=".phonelock.DeviceUnlockReceiver"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.USER_PRESENT"/>
+      </intent-filter>
+    </receiver>
     <receiver
         android:name=".PhoneLockReceiver"
         android:permission="android.permission.BIND_DEVICE_ADMIN"

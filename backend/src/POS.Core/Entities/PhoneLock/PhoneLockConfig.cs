@@ -38,8 +38,43 @@ public class PhoneLockConfig : EntityBase
     [BsonElement("emergency")]
     public EmergencyEscapeSettings Emergency { get; set; } = PhoneLockDefaults.DefaultEmergency();
 
+    [BsonElement("physicalKey")]
+    public PhysicalKeySettings PhysicalKey { get; set; } = PhoneLockDefaults.DefaultPhysicalKey();
+
+    [BsonElement("coolingOff")]
+    public CoolingOffSettings CoolingOff { get; set; } = PhoneLockDefaults.DefaultCoolingOff();
+
+    [BsonElement("emergencyPass")]
+    public EmergencyPassSettings EmergencyPass { get; set; } = PhoneLockDefaults.DefaultEmergencyPass();
+
+    [BsonElement("missionAlarm")]
+    public MissionAlarmSettings MissionAlarm { get; set; } = PhoneLockDefaults.DefaultMissionAlarm();
+
+    [BsonElement("focusSession")]
+    public FocusSessionSettings FocusSession { get; set; } = PhoneLockDefaults.DefaultFocusSession();
+
+    [BsonElement("friction")]
+    public FrictionSettings Friction { get; set; } = PhoneLockDefaults.DefaultFriction();
+
+    [BsonElement("habitPrice")]
+    public HabitPriceSettings HabitPrice { get; set; } = PhoneLockDefaults.DefaultHabitPrice();
+
+    [BsonElement("windDown")]
+    public WindDownSettings WindDown { get; set; } = PhoneLockDefaults.DefaultWindDown();
+
     [BsonElement("activeLock")]
     public ActiveLockState? ActiveLock { get; set; }
+
+    /// <summary>Active focus session mirrored for offline clients.</summary>
+    [BsonElement("activeFocus")]
+    public ActiveFocusState? ActiveFocus { get; set; }
+
+    /// <summary>Mission alarm acknowledgement for today (local date).</summary>
+    [BsonElement("missionAlarmAckLocalDate")]
+    public string? MissionAlarmAckLocalDate { get; set; }
+
+    [BsonElement("missionAlarmRinging")]
+    public bool MissionAlarmRinging { get; set; }
 }
 
 [BsonIgnoreExtraElements]
@@ -171,6 +206,163 @@ public class ActiveLockState
     public bool ManualOverrideUnlock { get; set; }
 }
 
+[BsonIgnoreExtraElements]
+public class ActiveFocusState
+{
+    [BsonElement("sessionId")]
+    public string SessionId { get; set; } = string.Empty;
+
+    [BsonElement("active")]
+    public bool Active { get; set; }
+
+    [BsonElement("startedAtUtc")]
+    [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+    public DateTime StartedAtUtc { get; set; }
+
+    [BsonElement("endsAtUtc")]
+    [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+    public DateTime EndsAtUtc { get; set; }
+
+    [BsonElement("minutes")]
+    public int Minutes { get; set; }
+}
+
+[BsonIgnoreExtraElements]
+public class PhysicalKeySettings
+{
+    [BsonElement("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>When true, ending lock early / loosening requires a registered key.</summary>
+    [BsonElement("requireForUnlock")]
+    public bool RequireForUnlock { get; set; } = true;
+
+    [BsonElement("requireForLoosen")]
+    public bool RequireForLoosen { get; set; } = true;
+
+    /// <summary>Hold+code remains available only as bug escape when true.</summary>
+    [BsonElement("allowEmergencyEscape")]
+    public bool AllowEmergencyEscape { get; set; } = true;
+}
+
+[BsonIgnoreExtraElements]
+public class CoolingOffSettings
+{
+    [BsonElement("enabled")]
+    public bool Enabled { get; set; }
+
+    [BsonElement("days")]
+    public int Days { get; set; } = 7;
+}
+
+[BsonIgnoreExtraElements]
+public class EmergencyPassSettings
+{
+    [BsonElement("enabled")]
+    public bool Enabled { get; set; }
+
+    [BsonElement("minutes")]
+    public int Minutes { get; set; } = 15;
+
+    [BsonElement("perWeek")]
+    public int PerWeek { get; set; } = 1;
+}
+
+[BsonIgnoreExtraElements]
+public class MissionAlarmSettings
+{
+    [BsonElement("enabled")]
+    public bool Enabled { get; set; }
+
+    [BsonElement("alarmMinutes")]
+    public int AlarmMinutes { get; set; } = 7 * 60 + 15; // 07:15
+
+    [BsonElement("reRingMinutes")]
+    public int ReRingMinutes { get; set; } = 5;
+
+    [BsonElement("soundSeconds")]
+    public int SoundSeconds { get; set; } = 8;
+}
+
+[BsonIgnoreExtraElements]
+public class FocusSessionSettings
+{
+    [BsonElement("enabled")]
+    public bool Enabled { get; set; }
+
+    [BsonElement("defaultMinutes")]
+    public int DefaultMinutes { get; set; } = 30;
+}
+
+[BsonIgnoreExtraElements]
+public class FrictionSettings
+{
+    [BsonElement("enabled")]
+    public bool Enabled { get; set; }
+
+    [BsonElement("baseWaitSeconds")]
+    public int BaseWaitSeconds { get; set; } = 5;
+
+    [BsonElement("incrementSeconds")]
+    public int IncrementSeconds { get; set; } = 5;
+
+    [BsonElement("maxWaitSeconds")]
+    public int MaxWaitSeconds { get; set; } = 60;
+
+    [BsonElement("frictionPackages")]
+    public List<string> FrictionPackages { get; set; } = new();
+
+    [BsonElement("dailyDeviceUnlockCap")]
+    public int DailyDeviceUnlockCap { get; set; } = 40;
+
+    [BsonElement("dailyAppOpenCap")]
+    public int DailyAppOpenCap { get; set; } = 12;
+
+    [BsonElement("enforceCaps")]
+    public bool EnforceCaps { get; set; } = true;
+}
+
+[BsonIgnoreExtraElements]
+public class HabitPriceSettings
+{
+    [BsonElement("enabled")]
+    public bool Enabled { get; set; }
+
+    [BsonElement("bedtimeEarlierMinutes")]
+    public int BedtimeEarlierMinutes { get; set; } = 30;
+
+    [BsonElement("capsPercentReduction")]
+    public int CapsPercentReduction { get; set; } = 20;
+
+    [BsonElement("eodMinutes")]
+    public int EodMinutes { get; set; } = 23 * 60; // 23:00 local
+}
+
+[BsonIgnoreExtraElements]
+public class WindDownSettings
+{
+    [BsonElement("enabled")]
+    public bool Enabled { get; set; }
+
+    [BsonElement("startMinutes")]
+    public int StartMinutes { get; set; } = 23 * 60 + 30; // 23:30
+
+    [BsonElement("endMinutes")]
+    public int EndMinutes { get; set; } = 7 * 60 + 15; // until morning default
+
+    [BsonElement("dnd")]
+    public bool Dnd { get; set; } = true;
+
+    [BsonElement("dim")]
+    public bool Dim { get; set; } = true;
+
+    [BsonElement("greyscale")]
+    public bool Greyscale { get; set; } = true;
+
+    [BsonElement("dimBrightness")]
+    public float DimBrightness { get; set; } = 0.15f;
+}
+
 public static class PhoneLockDefaults
 {
     public static List<PhoneLockAllowlistEntry> DefaultAllowlist() => new()
@@ -221,5 +413,71 @@ public static class PhoneLockDefaults
     {
         HoldSeconds = 8,
         Code = "7291"
+    };
+
+    public static PhysicalKeySettings DefaultPhysicalKey() => new()
+    {
+        Enabled = false,
+        RequireForUnlock = true,
+        RequireForLoosen = true,
+        AllowEmergencyEscape = true
+    };
+
+    public static CoolingOffSettings DefaultCoolingOff() => new()
+    {
+        Enabled = false,
+        Days = 7
+    };
+
+    public static EmergencyPassSettings DefaultEmergencyPass() => new()
+    {
+        Enabled = false,
+        Minutes = 15,
+        PerWeek = 1
+    };
+
+    public static MissionAlarmSettings DefaultMissionAlarm() => new()
+    {
+        Enabled = false,
+        AlarmMinutes = 7 * 60 + 15,
+        ReRingMinutes = 5,
+        SoundSeconds = 8
+    };
+
+    public static FocusSessionSettings DefaultFocusSession() => new()
+    {
+        Enabled = false,
+        DefaultMinutes = 30
+    };
+
+    public static FrictionSettings DefaultFriction() => new()
+    {
+        Enabled = false,
+        BaseWaitSeconds = 5,
+        IncrementSeconds = 5,
+        MaxWaitSeconds = 60,
+        FrictionPackages = new(),
+        DailyDeviceUnlockCap = 40,
+        DailyAppOpenCap = 12,
+        EnforceCaps = true
+    };
+
+    public static HabitPriceSettings DefaultHabitPrice() => new()
+    {
+        Enabled = false,
+        BedtimeEarlierMinutes = 30,
+        CapsPercentReduction = 20,
+        EodMinutes = 23 * 60
+    };
+
+    public static WindDownSettings DefaultWindDown() => new()
+    {
+        Enabled = false,
+        StartMinutes = 23 * 60 + 30,
+        EndMinutes = 7 * 60 + 15,
+        Dnd = true,
+        Dim = true,
+        Greyscale = true,
+        DimBrightness = 0.15f
     };
 }

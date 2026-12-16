@@ -23,6 +23,10 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 com.pos.mobile.phonelock.OnTrackScheduler.ensureScheduled(context)
             } catch (_: Exception) {
             }
+            try {
+                com.pos.mobile.phonelock.MissionAlarmScheduler.ensureScheduled(context)
+            } catch (_: Exception) {
+            }
             android.util.Log.d(TAG, "Foreground service started after $action")
         } catch (error: Exception) {
             android.util.Log.e(TAG, "Could not start foreground service after boot", error)
