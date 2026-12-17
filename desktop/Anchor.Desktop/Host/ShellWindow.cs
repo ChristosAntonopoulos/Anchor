@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Color = System.Windows.Media.Color;
 using Button = System.Windows.Controls.Button;
 using Brushes = System.Windows.Media.Brushes;
@@ -19,10 +20,14 @@ internal sealed class ShellWindow : Window
     private readonly MessageBus _bus;
     private readonly DockPanel _root = new();
     private readonly Grid _grid = new();
+    private readonly TextBlock _statusBanner = new();
     private readonly List<WidgetHostControl> _hosts = new();
     private CancellationTokenSource? _pollCts;
     private int _layoutPollSec = 60;
     private bool _suspended;
+    private bool _contentRendered;
+    private readonly DispatcherTimer _watchdog = new() { Interval = TimeSpan.FromSeconds(10) };
+    private bool _kioskEnabled;
 
     public event Action? CloseToTrayRequested;
     private bool _forceClose;
@@ -35,14 +40,8 @@ internal sealed class ShellWindow : Window
         _bus = bus;
 
         Title = "Anchor";
-        // Closable chrome — never Topmost / never a stuck fullscreen black plane.
-        WindowStyle = WindowStyle.SingleBorderWindow;
-        ResizeMode = ResizeMode.CanResize;
-        WindowState = WindowState.Normal;
-        Width = 1100;
-        Height = 720;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Topmost = false;
+        // Default: normal resizable non-Topmost window — never fullscreen/kiosk unless configured.
+        ApplyNormalChrome();
         Background = new SolidColorBrush(Color.FromRgb(0x0B, 0x0F, 0x14));
         ShowInTaskbar = true;
 
@@ -70,11 +69,22 @@ internal sealed class ShellWindow : Window
             FontSize = 14
         });
 
+        _statusBanner.Text = "Loading layout…";
+        _statusBanner.Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF7));
+        _statusBanner.Margin = new Thickness(16);
+        _statusBanner.FontSize = 14;
+        _statusBanner.TextWrapping = TextWrapping.Wrap;
+        _statusBanner.Visibility = Visibility.Visible;
+
+        var body = new Grid();
+        body.Children.Add(_grid);
+        body.Children.Add(_statusBanner);
+
         var scroll = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = _grid
+            Content = body
         };
         DockPanel.SetDock(titleBar, Dock.Top);
         _root.Children.Add(titleBar);
@@ -111,9 +121,82 @@ internal sealed class ShellWindow : Window
 
         IsVisibleChanged += (_, _) =>
         {
-            if (IsVisible) Resume();
-            else Suspend();
+            if (IsVisible)
+            {
+                Resume();
+                StartWatchdog();
+            }
+            else
+            {
+                Suspend();
+                _watchdog.Stop();
+            }
         };
+
+        _watchdog.Tick += (_, _) =>
+        {
+            _watchdog.Stop();
+            if (_contentRendered) return;
+            AppLog.Error("ShellWindow watchdog: no content rendered in 10s — dropping kiosk/Topmost and showing error");
+            ApplyNormalChrome();
+            ShowError("Shell did not render content in time. Check API connectivity, then use tray → Show Anchor.");
+        };
+    }
+
+    /// <summary>Apply shell-config flags. Fullscreen/kiosk only when explicitly enabled.</summary>
+    public void ApplyShellConfig(bool fullscreenKiosk)
+    {
+        _kioskEnabled = fullscreenKiosk;
+        if (_kioskEnabled)
+        {
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+            Topmost = false; // never Topmost even in kiosk — CAD/Task Manager stay reachable
+        }
+        else
+        {
+            ApplyNormalChrome();
+        }
+    }
+
+    private void ApplyNormalChrome()
+    {
+        WindowStyle = WindowStyle.SingleBorderWindow;
+        ResizeMode = ResizeMode.CanResize;
+        WindowState = WindowState.Normal;
+        Width = Math.Max(Width, 1100);
+        Height = Math.Max(Height, 720);
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Topmost = false;
+        _kioskEnabled = false;
+    }
+
+    private void StartWatchdog()
+    {
+        _contentRendered = false;
+        _watchdog.Stop();
+        _watchdog.Interval = TimeSpan.FromSeconds(10);
+        _watchdog.Start();
+    }
+
+    private void ShowError(string reason)
+    {
+        _statusBanner.Text = string.IsNullOrWhiteSpace(reason) ? "Shell error." : reason;
+        _statusBanner.Foreground = new SolidColorBrush(Color.FromRgb(0xF0, 0xB0, 0x80));
+        _statusBanner.Visibility = Visibility.Visible;
+    }
+
+    private void ShowLoading(string message)
+    {
+        _statusBanner.Text = message;
+        _statusBanner.Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF7));
+        _statusBanner.Visibility = Visibility.Visible;
+    }
+
+    private void ClearBanner()
+    {
+        _statusBanner.Visibility = Visibility.Collapsed;
     }
 
     public void HideToTray()
@@ -126,8 +209,21 @@ internal sealed class ShellWindow : Window
     public async Task BootstrapAsync(int layoutPollSec, CancellationToken ct = default)
     {
         _layoutPollSec = Math.Max(15, layoutPollSec);
-        var layout = await _layouts.LoadAsync(ct).ConfigureAwait(true);
-        await ApplyLayoutAsync(layout, ct).ConfigureAwait(true);
+        ShowLoading("Loading layout…");
+        StartWatchdog();
+        try
+        {
+            var layout = await _layouts.LoadAsync(ct).ConfigureAwait(true);
+            await ApplyLayoutAsync(layout, ct).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("ShellWindow.BootstrapAsync", ex);
+            ApplyNormalChrome();
+            ShowError($"Layout failed: {ex.Message}");
+            throw;
+        }
+
         if (IsVisible)
             StartLayoutPoll();
     }
@@ -142,7 +238,11 @@ internal sealed class ShellWindow : Window
             await Dispatcher.InvokeAsync(async () =>
             {
                 try { await ApplyLayoutAsync(l); }
-                catch (Exception ex) { AppLog.Error("apply layout poll", ex); }
+                catch (Exception ex)
+                {
+                    AppLog.Error("apply layout poll", ex);
+                    ShowError($"Layout refresh failed: {ex.Message}");
+                }
             });
         }, _pollCts.Token);
     }
@@ -228,6 +328,7 @@ internal sealed class ShellWindow : Window
         for (var r = 0; r < Math.Max(1, maxRow); r++)
             _grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(rowHeight) });
 
+        var bound = 0;
         foreach (var p in placements.Where(p => p.Visible))
         {
             var host = new WidgetHostControl(_registry, _dataHub, _bus)
@@ -244,19 +345,34 @@ internal sealed class ShellWindow : Window
                 await host.BindAsync(p.Id, "unsupported_schema", p.Settings, ct).ConfigureAwait(true);
             else
                 await host.BindAsync(p.Id, p.Type, p.Settings, ct).ConfigureAwait(true);
+            bound++;
         }
+
+        if (bound == 0)
+        {
+            ShowError("Layout loaded but no visible widgets.");
+            _contentRendered = true;
+            _watchdog.Stop();
+            return;
+        }
+
+        ClearBanner();
+        _contentRendered = true;
+        _watchdog.Stop();
     }
 
     public void ForceClose()
     {
         _forceClose = true;
         _pollCts?.Cancel();
+        _watchdog.Stop();
         Close();
     }
 
     protected override void OnClosed(EventArgs e)
     {
         _pollCts?.Cancel();
+        _watchdog.Stop();
         base.OnClosed(e);
     }
 }

@@ -8,7 +8,8 @@ namespace Anchor.Desktop;
 internal sealed class ApiClient
 {
     private readonly AppConfig _config;
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(12) };
+    // Hard rail: every network call ≤5s; never block the UI thread on hung APIs.
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(5) };
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,
