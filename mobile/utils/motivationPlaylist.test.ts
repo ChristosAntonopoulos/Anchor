@@ -44,6 +44,12 @@ test('pickPlaylist orders enabled clips and respects count', () => {
   assert.equal(list[0].id, 'b');
 });
 
+test('pickPlaylist shuffle returns only enabled clips', () => {
+  const list = pickPlaylist(clips, { shuffle: true });
+  assert.equal(list.length, 2);
+  assert.ok(list.every((c) => c.enabled !== false));
+});
+
 test('morning testBegin starts full ACTIVE routine with testRun', () => {
   const now = new Date('2026-06-15T10:00:00Z');
   const session = reduceMorning(emptyWaiting(now), { type: 'testBegin' }, now);

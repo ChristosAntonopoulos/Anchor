@@ -56,17 +56,31 @@ export const NIGHT_ROUTINE: UnifiedRoutineDef = {
   endTime: '22:15',
   triggerHour: 21,
   triggerMinute: 30,
-  totalSeconds: 1800,
+  totalSeconds: 1920,
   steps: [
     { id: 'screens', title: 'Screens down', seconds: 300, command: 'Dim lights. Close feeds and chats. Lower brightness. Phone face-down.' },
     { id: 'read', title: 'Short read', seconds: 480, command: 'Read a few calm pages. No feeds.' },
     { id: 'brush', title: 'Brush teeth', seconds: 180, command: 'Wash up / brush teeth gently.' },
     { id: 'breathe', title: 'Quiet breath', seconds: 180, command: 'Soft nose inhale count four, longer exhale count six. Two quiet rounds.' },
+    {
+      id: 'prep_checklist',
+      title: 'Prep for tomorrow',
+      seconds: 120,
+      command: 'Tick every prep item. Ready unlocks when all are done.',
+      type: 'prep_checklist',
+    },
     { id: 'close', title: 'Tomorrow first step', seconds: 660, command: 'Write one small first step for tomorrow. Phone charging away from bed.' },
   ],
   shorterSteps: [
     { id: 'screens', title: 'Screens down', seconds: 300, command: 'Close screens. Phone face-down.' },
     { id: 'breathe', title: 'Quiet breath', seconds: 180, command: 'Two quiet breath rounds.' },
+    {
+      id: 'prep_checklist',
+      title: 'Prep for tomorrow',
+      seconds: 120,
+      command: 'Tick every prep item. Ready unlocks when all are done.',
+      type: 'prep_checklist',
+    },
     { id: 'close', title: 'Tomorrow first step', seconds: 660, command: 'One tomorrow step. Phone away.' },
   ],
 };

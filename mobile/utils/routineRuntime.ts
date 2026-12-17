@@ -124,3 +124,10 @@ export function isMotivationVideoStep(stepId: string, key: ModeKey = 'morning'):
   const step = steps.find((s) => s.id === stepId);
   return (step?.type ?? '').toLowerCase() === 'motivation_video';
 }
+
+export function isPrepChecklistStep(stepId: string, key: ModeKey = 'night'): boolean {
+  if (stepId === 'prep_checklist') return true;
+  const steps = [...(runtime[key].steps ?? []), ...(runtime[key].shorterSteps ?? [])];
+  const step = steps.find((s) => s.id === stepId);
+  return (step?.type ?? '').toLowerCase() === 'prep_checklist';
+}

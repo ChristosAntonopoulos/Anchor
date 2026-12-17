@@ -122,7 +122,7 @@ public static class RoutineDtoMapper
             Title = step.Title,
             Seconds = step.Seconds,
             Command = step.Command,
-            Type = string.Empty,
+            Type = step.Type ?? string.Empty,
             Count = 0,
         };
 

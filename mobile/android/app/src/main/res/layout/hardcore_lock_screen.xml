@@ -86,6 +86,17 @@
             android:textSize="17sp" />
 
         <Button
+            android:id="@+id/lockOpenRandom"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:backgroundTint="#1F6B5A"
+            android:text="@string/hardcore_lock_open_random"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp" />
+
+        <Button
             android:id="@+id/lockScanKey"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

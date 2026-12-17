@@ -403,6 +403,41 @@ public static class MongoDbConfiguration
                 Builders<POS.Core.Entities.PhoneLock.PhoneLockEventLog>.IndexKeys
                     .Ascending(x => x.UserId)
                     .Descending(x => x.AtUtc)));
+
+        var motivationClips = database.GetCollection<POS.Core.Entities.Motivation.MotivationClip>("motivationClips");
+        motivationClips.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Motivation.MotivationClip>(
+                Builders<POS.Core.Entities.Motivation.MotivationClip>.IndexKeys.Ascending(x => x.SourceUrl)));
+        motivationClips.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Motivation.MotivationClip>(
+                Builders<POS.Core.Entities.Motivation.MotivationClip>.IndexKeys.Ascending(x => x.Order)));
+
+        var motivationSettings = database.GetCollection<POS.Core.Entities.Motivation.MotivationSettings>("motivationSettings");
+        motivationSettings.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Motivation.MotivationSettings>(
+                Builders<POS.Core.Entities.Motivation.MotivationSettings>.IndexKeys.Ascending(x => x.UserId),
+                new CreateIndexOptions { Unique = true }));
+
+        var routineSettings = database.GetCollection<POS.Core.Entities.Routine.RoutineSettings>("routineSettings");
+        routineSettings.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Routine.RoutineSettings>(
+                Builders<POS.Core.Entities.Routine.RoutineSettings>.IndexKeys.Ascending(x => x.UserId),
+                new CreateIndexOptions { Unique = true }));
+
+        var prepItems = database.GetCollection<POS.Core.Entities.Prep.PrepItem>("prepItems");
+        prepItems.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Prep.PrepItem>(
+                Builders<POS.Core.Entities.Prep.PrepItem>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.Order)));
+
+        var prepDays = database.GetCollection<POS.Core.Entities.Prep.PrepDayState>("prepDayStates");
+        prepDays.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Prep.PrepDayState>(
+                Builders<POS.Core.Entities.Prep.PrepDayState>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.LocalDate),
+                new CreateIndexOptions { Unique = true }));
     }
 
     /// <summary>

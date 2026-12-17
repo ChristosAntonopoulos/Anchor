@@ -76,6 +76,16 @@ class HardcorePhoneLockService : AccessibilityService() {
             PosApiClient.enqueue { HardcoreLockApi.syncStatus(applicationContext) }
         }
 
+        // Mandatory morning/night: bounce back into Anchor (calls still allowed).
+        if (HardcoreLockPrefs.isRoutineLockActive(applicationContext)
+            && !HardcoreLockEngine.isAlwaysAllowed(applicationContext, pkg)
+        ) {
+            lastBlockedPkg = pkg
+            lastBlockAtMs = now
+            mainHandler.post { reenterRoutine(applicationContext) }
+            return
+        }
+
         // Focus break: non-allowlisted app during active focus
         if (HardcoreLockPrefs.isFocusActive(applicationContext)
             && !HardcoreLockEngine.isAlwaysAllowed(applicationContext, pkg)
@@ -139,6 +149,18 @@ class HardcorePhoneLockService : AccessibilityService() {
                     android.util.Log.e(TAG, "Could not present friction wait", error)
                 }
             }
+        }
+    }
+
+    private fun reenterRoutine(context: android.content.Context) {
+        val mode = HardcoreLockPrefs.routineLockMode(context)
+        try {
+            when (mode) {
+                "night" -> com.pos.mobile.NightModeLauncher.launchActivity(context)
+                else -> com.pos.mobile.MorningModeLauncher.launchActivity(context)
+            }
+        } catch (error: Exception) {
+            android.util.Log.e(TAG, "Could not re-enter routine", error)
         }
     }
 

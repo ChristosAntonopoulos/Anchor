@@ -1,33 +1,41 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing, typography } from '../constants/designTokens';
 import { NightBreath } from '../components/night/NightBreath';
+import { MorningProgressRing } from '../components/morning/MorningProgressRing';
+import { MorningStepDots } from '../components/morning/MorningStepDots';
 import { MotivationPlaylistPlayer } from '../components/motivation/MotivationPlaylistPlayer';
+import { PrepChecklist } from '../components/prep/PrepChecklist';
 import { useNightModeStore } from '../store/useNightModeStore';
 import { useTaskStore } from '../store/useTaskStore';
+import { useReadyCooldown } from '../hooks/useReadyCooldown';
 import {
   COPY,
-  STEP_SECONDS,
   currentCommand,
+  currentStepTitle,
   currentSubtext,
   formatClock,
   formatNightTriggerLabel,
-  getNightTotalSeconds,
-  primaryLabel,
+  progressMeta,
+  stepProgressRatio,
   stepRemainingSeconds,
 } from '../utils/nightMode';
 import {
   enterNightImmersive,
   exitNightImmersive,
-  setNightPinEnabled,
   speakNight,
-  startNightPin,
   stopNightSpeech,
 } from '../services/nightModeNative';
-import { getRuntimeStepClipCount, getRuntimeStepSeconds } from '../utils/routineRuntime';
+import { getRuntimeStepClipCount, isPrepChecklistStep } from '../utils/routineRuntime';
+import { listPrepItems, patchPrepItem, type PrepItem } from '../services/prepItemsApi';
+import {
+  armMandatoryRoutineLock,
+  clearMandatoryRoutineLock,
+  tryRoutineEmergencyPass,
+} from '../utils/routineLock';
 
 export default function NightScreen() {
   const router = useRouter();
@@ -38,10 +46,30 @@ export default function NightScreen() {
   const hydrate = useNightModeStore((s) => s.hydrate);
   const startTestRun = useNightModeStore((s) => s.startTestRun);
   const prepareTomorrowPlan = useNightModeStore((s) => s.prepareTomorrowPlan);
-  const askHelp = useNightModeStore((s) => s.askHelp);
   const fetchTasks = useTaskStore((s) => s.fetchTasks);
   const prepared = useRef(false);
   const testStarted = useRef(false);
+  const [prepItems, setPrepItems] = useState<PrepItem[]>([]);
+  const [prepAllChecked, setPrepAllChecked] = useState(false);
+
+  const mandatoryActive =
+    !isTestRun && !session.testRun && (session.status === 'ACTIVE' || session.status === 'PAUSED');
+  const isPrep = session.status === 'ACTIVE' && isPrepChecklistStep(session.currentStep, 'night');
+  const cooldown = useReadyCooldown(
+    session.status === 'ACTIVE' ? `${session.currentStep}:${session.currentSubstep}` : null,
+    session.status === 'ACTIVE'
+  );
+
+  const loadPrep = useCallback(async () => {
+    try {
+      const list = await listPrepItems();
+      setPrepItems(list.items);
+      setPrepAllChecked(list.allChecked);
+    } catch {
+      setPrepItems([]);
+      setPrepAllChecked(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (isTestRun) {
@@ -60,15 +88,23 @@ export default function NightScreen() {
         router.replace('/(tabs)');
         return true;
       }
-      dispatch({ type: 'endEarly' });
       return true;
     });
     return () => {
       back.remove();
       stopNightSpeech();
+      void clearMandatoryRoutineLock();
       void exitNightImmersive();
     };
-  }, [dispatch, fetchTasks, hydrate, isTestRun, startTestRun]);
+  }, [dispatch, fetchTasks, hydrate, isTestRun, router, startTestRun]);
+
+  useEffect(() => {
+    if (!mandatoryActive) {
+      void clearMandatoryRoutineLock();
+      return;
+    }
+    void armMandatoryRoutineLock('night');
+  }, [mandatoryActive]);
 
   useEffect(() => {
     if (session.status !== 'ACTIVE') return;
@@ -80,6 +116,7 @@ export default function NightScreen() {
 
   useEffect(() => {
     if ((session.status === 'COMPLETED' || session.status === 'ENDED_EARLY') && session.localDate) {
+      void clearMandatoryRoutineLock();
       void exitNightImmersive();
       router.replace(isTestRun || session.testRun ? '/more/settings' : '/(tabs)');
     }
@@ -92,33 +129,52 @@ export default function NightScreen() {
     }
   }, [prepareTomorrowPlan, session.currentStep]);
 
+  useEffect(() => {
+    if (isPrep || session.status === 'ACTIVE') {
+      void loadPrep();
+    }
+  }, [isPrep, loadPrep, session.status, session.currentStep]);
+
   const remaining = stepRemainingSeconds(session);
   const command = currentCommand(session);
   const sub = currentSubtext(session);
-  const breathe = session.currentStep === 'breathe' && session.helpText !== COPY.breatheStopped;
-  const primary = primaryLabel(session);
+  const breathe = session.currentStep === 'breathe';
   const waiting = session.status === 'NOT_DUE' || session.status === 'WAITING_FOR_FIRST_UNLOCK';
+  const progress = progressMeta(session);
+  const ringProgress = stepProgressRatio(session);
+  const stepTitle = currentStepTitle(session);
+  const readyEnabled = cooldown.ready && (!isPrep || prepAllChecked);
 
   useEffect(() => {
     if (session.status !== 'ACTIVE') return;
     if (session.currentStep === 'motivation_video') return;
+    if (isPrep) return;
     speakNight(command);
-  }, [command, session.currentStep, session.status]);
+  }, [command, isPrep, session.currentStep, session.status]);
 
-  const onPrimary = () => {
-    if (session.status === 'PAUSED' && session.currentStep !== 'breathe') {
-      dispatch({ type: 'resume' });
-      return;
-    }
-    if (breathe && !session.chimePlayed) {
-      dispatch({ type: 'pause' });
-      return;
-    }
-    if (session.status === 'PAUSED' && breathe) {
-      dispatch({ type: 'resume' });
-      return;
-    }
+  const onReady = () => {
+    if (!readyEnabled) return;
     dispatch({ type: 'ready' });
+  };
+
+  const onTogglePrep = async (item: PrepItem) => {
+    try {
+      await patchPrepItem(item.id, { checked: !item.checked });
+      const next = await listPrepItems();
+      setPrepItems(next.items);
+      setPrepAllChecked(next.allChecked);
+    } catch {
+      // keep prior ticks
+    }
+  };
+
+  const onEmergencyLongPress = async () => {
+    if (isTestRun || session.testRun) {
+      dispatch({ type: 'confirmEnd' });
+      return;
+    }
+    const ok = await tryRoutineEmergencyPass();
+    if (ok) dispatch({ type: 'confirmEnd' });
   };
 
   if (session.status === 'ACTIVE' && session.currentStep === 'motivation_video') {
@@ -156,105 +212,47 @@ export default function NightScreen() {
     <View style={styles.root}>
       <StatusBar hidden />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.top}>
-          <Text style={styles.kicker}>{COPY.title}</Text>
-          <Text style={styles.total}>
-            {formatClock(session.sessionElapsedSeconds)} / {formatClock(getNightTotalSeconds())}
-          </Text>
-        </View>
+        <Pressable onLongPress={() => void onEmergencyLongPress()} delayLongPress={5000} style={styles.top}>
+          <MorningStepDots index={progress.index} total={progress.total} label={progress.label} />
+        </Pressable>
 
-        {breathe ? (
+        {isPrep ? (
           <View style={styles.center}>
-            <Text style={styles.medTitle}>{COPY.breatheTitle}</Text>
-            <Text style={styles.medClock}>{formatClock(remaining)}</Text>
+            <Text style={styles.stepTitle}>{stepTitle}</Text>
+            <Text style={styles.command}>{command}</Text>
+            <PrepChecklist items={prepItems} onToggle={(item) => void onTogglePrep(item)} />
+          </View>
+        ) : breathe ? (
+          <View style={styles.center}>
+            <Text style={styles.medTitle}>{stepTitle}</Text>
+            <MorningProgressRing progress={ringProgress} label={formatClock(remaining)} />
+            <Text style={styles.command}>{command}</Text>
             <NightBreath enabled={session.breathingEnabled} />
-            <Pressable onPress={() => dispatch({ type: 'pause' })} hitSlop={16}>
-              <Text style={styles.ghost}>{session.status === 'PAUSED' ? COPY.resume : COPY.pause}</Text>
-            </Pressable>
           </View>
         ) : (
           <View style={styles.center}>
-            <Text style={styles.stepClock}>{formatClock(remaining)}</Text>
+            <MorningProgressRing progress={ringProgress} label={formatClock(remaining)} />
+            <Text style={styles.stepTitle}>{stepTitle}</Text>
             <Text style={styles.command}>{command}</Text>
             {sub ? <Text style={styles.sub}>{sub}</Text> : null}
-            {session.currentStep === 'breathe' && session.helpText === COPY.breatheStopped ? (
-              <Pressable onPress={() => dispatch({ type: 'quietAlternative' })} style={styles.secondaryBtn}>
-                <Text style={styles.secondaryText}>{COPY.sitQuietly}</Text>
-              </Pressable>
-            ) : null}
           </View>
         )}
 
         <View style={styles.actions}>
-          {!breathe || session.chimePlayed || session.helpText === COPY.breatheStopped ? (
-            <Pressable style={styles.primary} onPress={onPrimary}>
-              <Text style={styles.primaryText}>
-                {session.status === 'PAUSED' && !breathe ? COPY.resume : primary}
-              </Text>
-            </Pressable>
-          ) : null}
-          <View style={styles.row}>
-            <Pressable onPress={() => dispatch({ type: session.status === 'PAUSED' ? 'resume' : 'pause' })}>
-              <Text style={styles.ghost}>{session.status === 'PAUSED' ? COPY.resume : COPY.pause}</Text>
-            </Pressable>
-            <Pressable onPress={() => dispatch({ type: 'skip' })}>
-              <Text style={styles.ghost}>{COPY.skip}</Text>
-            </Pressable>
-            <Pressable onPress={() => void askHelp()}>
-              <Text style={styles.ghost}>{COPY.help}</Text>
-            </Pressable>
-            {session.currentStep === 'close' || session.currentStep === 'screens' || session.currentStep === 'read' || session.currentStep === 'brush' ? (
-              <Pressable onPress={() => dispatch({ type: session.currentStep === 'close' ? 'otherPlan' : 'easier' })}>
-                <Text style={styles.ghost}>{session.currentStep === 'close' ? COPY.other : COPY.easier}</Text>
-              </Pressable>
-            ) : null}
-            {remaining <= 0 && session.currentStep !== 'screens' ? (
-              <Pressable onPress={() => dispatch({ type: 'extend' })}>
-                <Text style={styles.ghost}>{COPY.extend}</Text>
-              </Pressable>
-            ) : null}
-            {breathe ? (
-              <Pressable onPress={() => dispatch({ type: 'toggleBreathing' })}>
-                <Text style={styles.ghost}>{session.breathingEnabled ? COPY.hideBreath : COPY.showBreath}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
-
-        {session.confirmEnd ? (
-          <View style={styles.confirm}>
-            <Text style={styles.sub}>{COPY.endConfirm}</Text>
-            <Pressable onPress={() => dispatch({ type: 'confirmEnd' })}>
-              <Text style={styles.danger}>{COPY.endYes}</Text>
-            </Pressable>
-            <Pressable onPress={() => dispatch({ type: 'cancelEnd' })}>
-              <Text style={styles.ghost}>{COPY.endNo}</Text>
-            </Pressable>
-          </View>
-        ) : (
           <Pressable
-            onLongPress={() => dispatch({ type: 'endEarly' })}
-            onPress={() => dispatch({ type: 'endEarly' })}
-            hitSlop={12}
-            style={styles.endWrap}
+            style={[styles.primary, !readyEnabled ? styles.primaryDisabled : null]}
+            onPress={onReady}
+            disabled={!readyEnabled}
           >
-            <Text style={styles.end}>{COPY.end}</Text>
+            <Text style={styles.primaryText}>
+              {!cooldown.ready
+                ? cooldown.label
+                : isPrep && !prepAllChecked
+                  ? 'Tick all items'
+                  : cooldown.label}
+            </Text>
           </Pressable>
-        )}
-        <Pressable
-          onLongPress={async () => {
-            const next = !session.pinEnabled;
-            dispatch({ type: 'setPin', enabled: next });
-            await setNightPinEnabled(next);
-            if (next) await startNightPin();
-          }}
-        >
-          <Text style={styles.pinHint}>
-            {session.currentStep === 'close'
-              ? `${formatClock(getRuntimeStepSeconds('night').close ?? STEP_SECONDS.close)}`
-              : ' '}
-          </Text>
-        </Pressable>
+        </View>
       </SafeAreaView>
     </View>
   );
@@ -280,39 +278,31 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: typography.fontWeight.semibold,
   },
-  total: {
-    color: colors.textSecondary,
-    fontSize: 16,
-  },
   center: {
     flex: 1,
     justifyContent: 'center',
     gap: spacing.m,
   },
-  stepClock: {
+  stepTitle: {
     color: colors.textMuted,
-    fontSize: 18,
+    fontSize: 15,
+    letterSpacing: 0.5,
   },
   command: {
     color: colors.textPrimary,
-    fontSize: 34,
-    lineHeight: 42,
+    fontSize: 28,
+    lineHeight: 36,
     fontWeight: typography.fontWeight.semibold,
   },
   sub: {
     color: colors.textSecondary,
-    fontSize: 18,
-    lineHeight: 26,
+    fontSize: 17,
+    lineHeight: 24,
   },
   medTitle: {
     color: colors.textSecondary,
     fontSize: 18,
     letterSpacing: 1,
-  },
-  medClock: {
-    color: colors.textPrimary,
-    fontSize: 72,
-    fontWeight: typography.fontWeight.semibold,
   },
   actions: {
     gap: spacing.m,
@@ -324,51 +314,12 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
     alignItems: 'center',
   },
+  primaryDisabled: {
+    opacity: 0.55,
+  },
   primaryText: {
     color: colors.onPrimary,
     fontSize: 20,
     fontWeight: typography.fontWeight.semibold,
-  },
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.m,
-  },
-  ghost: {
-    color: colors.textMuted,
-    fontSize: 16,
-  },
-  secondaryBtn: {
-    alignSelf: 'flex-start',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: 12,
-    paddingHorizontal: spacing.m,
-    paddingVertical: spacing.s,
-  },
-  secondaryText: {
-    color: colors.textSecondary,
-    fontSize: 16,
-  },
-  confirm: {
-    gap: spacing.s,
-    paddingBottom: spacing.s,
-  },
-  danger: {
-    color: colors.danger,
-    fontSize: 16,
-  },
-  endWrap: {
-    alignSelf: 'flex-start',
-    paddingVertical: spacing.s,
-  },
-  end: {
-    color: colors.textMuted,
-    fontSize: 12,
-    opacity: 0.55,
-  },
-  pinHint: {
-    color: 'transparent',
-    height: 8,
   },
 });

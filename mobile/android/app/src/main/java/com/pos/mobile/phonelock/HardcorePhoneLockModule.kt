@@ -289,7 +289,23 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
         map.putBoolean("physicalKeyEnabled", HardcoreLockPrefs.isPhysicalKeyEnabled(ctx))
         map.putBoolean("frictionEnabled", HardcoreLockPrefs.isFrictionEnabled(ctx))
         map.putBoolean("missionAlarmEnabled", HardcoreLockPrefs.isMissionAlarmEnabled(ctx))
+        map.putBoolean("routineLockActive", HardcoreLockPrefs.isRoutineLockActive(ctx))
+        map.putString("routineLockMode", HardcoreLockPrefs.routineLockMode(ctx))
         promise.resolve(map)
+    }
+
+    /** Mandatory morning/night: block leaving Anchor except calls + weekly emergency pass. */
+    @ReactMethod
+    fun setRoutineLock(active: Boolean, mode: String?, promise: Promise) {
+        try {
+            HardcoreLockPrefs.setRoutineLock(ctx, active, mode)
+            if (active) {
+                HardcoreLockPrefs.setMasterArmed(ctx, true)
+            }
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("ROUTINE_LOCK", e.message, e)
+        }
     }
 
     private fun isAccessibilityEnabled(): Boolean {

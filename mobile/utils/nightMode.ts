@@ -42,7 +42,14 @@ export type NightStatus =
   | 'COMPLETED'
   | 'ENDED_EARLY';
 
-export type NightStepId = 'screens' | 'read' | 'brush' | 'breathe' | 'close' | 'motivation_video';
+export type NightStepId =
+  | 'screens'
+  | 'read'
+  | 'brush'
+  | 'breathe'
+  | 'prep_checklist'
+  | 'close'
+  | 'motivation_video';
 
 export type NightEvent =
   | { type: 'unlock'; fromUserPresent: boolean }
@@ -479,7 +486,8 @@ export function reduceNight(
       times.step >= planned &&
       session.currentStep !== 'breathe' &&
       session.currentStep !== 'close' &&
-      session.currentStep !== 'motivation_video'
+      session.currentStep !== 'motivation_video' &&
+      session.currentStep !== 'prep_checklist'
     ) {
       return completeCurrent(stamp(session, now, patch), now);
     }
@@ -618,10 +626,6 @@ export function reduceNight(
       return nextAfter(session, now, true);
     }
     if (session.currentStep === 'breathe') {
-      const times = elapsedNow(session, now);
-      if (times.step < secondsFor('breathe') && !session.chimePlayed) {
-        return session;
-      }
       return nextAfter(session, now);
     }
     return completeCurrent(session, now);
@@ -694,13 +698,29 @@ export function spokenKey(session: NightSession): string {
   return `${session.currentStep}:${session.currentSubstep}:${session.planMicroIndex}:${currentCommand(session)}`;
 }
 
-export function primaryLabel(session: NightSession): string {
-  if (session.currentStep === 'screens' && session.currentSubstep === 0) return COPY.ready;
-  if (session.currentStep === 'breathe' && session.helpText === COPY.breatheStopped) return COPY.goToClose;
-  if (session.currentStep === 'breathe' && session.chimePlayed) return COPY.done;
-  if (session.currentStep === 'breathe') return COPY.pause;
-  if (stepRemainingSeconds(session) <= 0 && session.currentStep !== 'close') return COPY.next;
-  return COPY.done;
+export function primaryLabel(_session: NightSession): string {
+  return COPY.ready;
+}
+
+export function currentStepTitle(session: NightSession): string {
+  const def = getRuntimeRoutine('night');
+  const steps = session.shorter ? def.shorterSteps : def.steps;
+  return steps.find((s) => s.id === session.currentStep)?.title ?? session.currentStep;
+}
+
+export function progressMeta(session: NightSession): { index: number; total: number; label: string } {
+  const order = orderOf(session);
+  const total = Math.max(1, order.length);
+  const index = Math.max(0, order.indexOf(session.currentStep));
+  const display = Math.min(index + 1, total);
+  return { index: display, total, label: `${display} / ${total}` };
+}
+
+export function stepProgressRatio(session: NightSession): number {
+  const planned = plannedSeconds(session, session.currentStep, session.currentSubstep);
+  if (planned <= 0) return 0;
+  const elapsed = typeof session.stepElapsedSeconds === 'number' ? session.stepElapsedSeconds : 0;
+  return Math.max(0, Math.min(1, elapsed / planned));
 }
 
 export function isNightTakeover(session: NightSession | null): boolean {

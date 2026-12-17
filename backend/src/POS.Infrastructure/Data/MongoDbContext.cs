@@ -17,6 +17,8 @@ using POS.Core.Entities.Notes;
 using POS.Core.Entities.Money;
 using POS.Core.Entities.Notifications;
 using POS.Core.Entities.PhoneLock;
+using POS.Core.Entities.Prep;
+using POS.Core.Entities.Routine;
 using POS.Core.Entities.Schedule;
 using POS.Core.Entities.Tasks;
 using POS.Core.Entities.WeeklyReview;
@@ -163,6 +165,18 @@ public class MongoDbContext
 
     public IMongoCollection<MotivationClip> MotivationClips =>
         _database.GetCollection<MotivationClip>("motivationClips");
+
+    public IMongoCollection<MotivationSettings> MotivationSettings =>
+        _database.GetCollection<MotivationSettings>("motivationSettings");
+
+    public IMongoCollection<RoutineSettings> RoutineSettings =>
+        _database.GetCollection<RoutineSettings>("routineSettings");
+
+    public IMongoCollection<PrepItem> PrepItems =>
+        _database.GetCollection<PrepItem>("prepItems");
+
+    public IMongoCollection<PrepDayState> PrepDayStates =>
+        _database.GetCollection<PrepDayState>("prepDayStates");
 
     public IMongoCollection<Note> Notes =>
         _database.GetCollection<Note>("notes");

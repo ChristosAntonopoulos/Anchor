@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using POS.Application.Services.Discipline;
+using POS.Application.Services.Prep;
 using POS.Core.Constants;
 using POS.Infrastructure.Services;
 
@@ -13,17 +14,20 @@ public class RoutineUnificationMigrator
     private readonly ScheduleMaterializationService _materialization;
     private readonly RoutineDefinitionService _routines;
     private readonly HabitDefinitionService _habits;
+    private readonly PrepItemService _prep;
     private readonly ILogger<RoutineUnificationMigrator> _logger;
 
     public RoutineUnificationMigrator(
         ScheduleMaterializationService materialization,
         RoutineDefinitionService routines,
         HabitDefinitionService habits,
+        PrepItemService prep,
         ILogger<RoutineUnificationMigrator> logger)
     {
         _materialization = materialization;
         _routines = routines;
         _habits = habits;
+        _prep = prep;
         _logger = logger;
     }
 
@@ -33,8 +37,10 @@ public class RoutineUnificationMigrator
         await _routines.EnsureDefaultsAsync(userId, ct);
         await _habits.EnsureDefaultsAsync(userId, ct);
         await _materialization.EnsureDefaultDefinitionsAsync(userId, ct);
+        // Seeds default prep items when the collection is empty.
+        await _prep.ListAsync(userId, null, ct);
         _logger.LogInformation(
-            "Routine/habit/schedule ensure-defaults completed for user {UserId} (seed-if-missing only).",
+            "Routine/habit/schedule/prep ensure-defaults completed for user {UserId} (seed-if-missing only).",
             userId);
     }
 }

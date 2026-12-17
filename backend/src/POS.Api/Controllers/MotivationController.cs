@@ -7,25 +7,27 @@ using POS.Shared.Results;
 namespace POS.Api.Controllers;
 
 [ApiController]
-[Route("api/motivation/clips")]
+[Route("api/motivation")]
 [Tags("Motivation")]
 public class MotivationController : BaseController
 {
     private const long MaxClipBytes = 80_000_000;
 
     private readonly MotivationClipService _clips;
+    private readonly MotivationClipDownloadService _download;
 
-    public MotivationController(MotivationClipService clips)
+    public MotivationController(MotivationClipService clips, MotivationClipDownloadService download)
     {
         _clips = clips;
+        _download = download;
     }
 
-    [HttpGet]
+    [HttpGet("clips")]
     [ProducesResponseType(typeof(ApiResponse<List<MotivationClipDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct)
         => Success(await _clips.ListAsync(ct));
 
-    [HttpPost]
+    [HttpPost("clips")]
     [RequestSizeLimit(MaxClipBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxClipBytes)]
     [ProducesResponseType(typeof(ApiResponse<MotivationClipDto>), StatusCodes.Status201Created)]
@@ -57,7 +59,55 @@ public class MotivationController : BaseController
         return CreatedSuccess(created, "Clip created");
     }
 
-    [HttpPatch("{id}")]
+    [HttpPost("clips/from-url")]
+    [ProducesResponseType(typeof(ApiResponse<MotivationClipDto>), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> CreateFromUrl(
+        [FromBody] FromUrlMotivationClipRequest request,
+        CancellationToken ct)
+    {
+        if (!UrlSafety.TryValidatePublicHttpUrl(request.Url, out var uri, out var guardError))
+            return BadRequest(new { message = guardError, code = "ssrf_blocked" });
+
+        var existing = await _clips.FindBySourceUrlAsync(uri.AbsoluteUri, ct);
+        if (existing != null)
+            return Success(existing, "Clip already imported");
+
+        MotivationClipDownloadResult? downloaded = null;
+        try
+        {
+            downloaded = await _download.DownloadAsync(uri, request.Title, ct);
+            await using var stream = System.IO.File.OpenRead(downloaded.FilePath);
+            var created = await _clips.CreateAsync(
+                downloaded.Title,
+                uri.AbsoluteUri,
+                downloaded.FileName,
+                downloaded.DurationSec,
+                stream,
+                ct);
+            return CreatedSuccess(created, "Clip imported");
+        }
+        catch (MotivationClipDownloadException ex)
+        {
+            return StatusCode(ex.StatusCode, new { message = ex.Message, code = ex.Code });
+        }
+        finally
+        {
+            if (downloaded != null) _download.Cleanup(downloaded);
+        }
+    }
+
+    [HttpPost("clips/reorder")]
+    [ProducesResponseType(typeof(ApiResponse<List<MotivationClipDto>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Reorder([FromBody] ReorderMotivationClipsRequest request, CancellationToken ct)
+    {
+        if (request.Ids == null || request.Ids.Count == 0)
+            return BadRequest(new { message = "ids are required." });
+        return Success(await _clips.ReorderAsync(request.Ids, ct));
+    }
+
+    [HttpPatch("clips/{id}")]
     [ProducesResponseType(typeof(ApiResponse<MotivationClipDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Patch(string id, [FromBody] PatchMotivationClipRequest request, CancellationToken ct)
     {
@@ -65,7 +115,7 @@ public class MotivationController : BaseController
         return updated == null ? NotFound(new { message = "Clip not found." }) : Success(updated);
     }
 
-    [HttpDelete("{id}")]
+    [HttpDelete("clips/{id}")]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
     {
@@ -73,10 +123,22 @@ public class MotivationController : BaseController
         return ok ? Success("Clip deleted") : NotFound(new { message = "Clip not found." });
     }
 
+    [HttpGet("settings")]
+    [ProducesResponseType(typeof(ApiResponse<MotivationSettingsDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSettings(CancellationToken ct)
+        => Success(await _clips.GetSettingsAsync(GetUserId(), ct));
+
+    [HttpPut("settings")]
+    [ProducesResponseType(typeof(ApiResponse<MotivationSettingsDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateSettings(
+        [FromBody] UpdateMotivationSettingsRequest request,
+        CancellationToken ct)
+        => Success(await _clips.UpdateSettingsAsync(GetUserId(), request, ct), "Settings updated");
+
     /// <summary>
     /// Stream clip bytes with HTTP Range support (mp4 progressive playback).
     /// </summary>
-    [HttpGet("{id}/stream")]
+    [HttpGet("clips/{id}/stream")]
     public async Task<IActionResult> Stream(string id, CancellationToken ct)
     {
         var opened = await _clips.OpenStreamAsync(id, ct);

@@ -762,10 +762,6 @@ export function reduceMorning(
       return nextAfter(session, now, true);
     }
     if (session.currentStep === 'settle') {
-      const times = elapsedNow(session, now);
-      if (times.step < secondsFor('settle') && !session.chimePlayed) {
-        return session;
-      }
       return nextAfter(session, now);
     }
     return completeCurrent(session, now);
@@ -861,13 +857,8 @@ export function spokenKey(session: MorningSession): string {
   return `${session.currentStep}:${session.currentSubstep}:${session.taskMicroIndex}:${currentCommand(session)}`;
 }
 
-export function primaryLabel(session: MorningSession): string {
-  if (session.currentStep === 'water') return COPY.ready;
-  if (session.currentStep === 'settle' && session.helpText === COPY.settleStopped) return COPY.goToTask;
-  if (session.currentStep === 'settle' && session.chimePlayed) return COPY.done;
-  if (session.currentStep === 'settle') return COPY.pause;
-  if (stepRemainingSeconds(session) <= 0 && session.currentStep !== 'task') return COPY.next;
-  return COPY.done;
+export function primaryLabel(_session: MorningSession): string {
+  return COPY.ready;
 }
 
 export function isMorningTakeover(session: MorningSession | null): boolean {

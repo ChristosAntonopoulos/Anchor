@@ -109,7 +109,13 @@ object LauncherIntents {
     }
 
     fun openMotivation(context: Context) {
-        openPersonalAi(context, "pos://os/motivation")
+        // shuffle defaults on when omitted; keep explicit for lock/hardcore paths
+        openPersonalAi(context, "pos://os/motivation?shuffle=1")
+    }
+
+    /** One random clip (shuffle + count=1). */
+    fun openMotivationRandom(context: Context) {
+        openPersonalAi(context, "pos://os/motivation?shuffle=1&count=1")
     }
 
     fun openExternalUrl(context: Context, url: String) {
