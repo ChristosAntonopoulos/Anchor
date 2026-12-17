@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Anchor.Desktop.Core;
+using Anchor.Desktop.Host;
 
 namespace Anchor.Desktop;
 
@@ -14,6 +16,14 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly System.Windows.Forms.Timer _secondTimer = new() { Interval = 1000 };
     private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 15_000 };
     private readonly System.Windows.Forms.Timer _usageTimer = new() { Interval = 60_000 };
+
+    private readonly DataHub _dataHub;
+    private readonly LayoutService _layouts;
+    private readonly WidgetRegistry _registry = new();
+    private readonly MessageBus _bus = new();
+    private ShellWindow? _shell;
+    private int _startupDelaySec = 2;
+    private int _layoutPollSec = 60;
 
     private HashSet<string> _allowlist = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _capLocked = new(StringComparer.OrdinalIgnoreCase);
@@ -35,6 +45,8 @@ internal sealed class TrayAppContext : ApplicationContext
         _config = AppConfig.Load();
         _api = new ApiClient(_config);
         _onTrack = new OnTrackService(_api, _config);
+        _dataHub = new DataHub(_api);
+        _layouts = new LayoutService(_api);
 
         if (_config.Autostart)
             Autostart.SetEnabled(true);
@@ -46,6 +58,7 @@ internal sealed class TrayAppContext : ApplicationContext
             Text = "Anchor Desktop"
         };
         _tray.ContextMenuStrip = BuildMenu();
+        _tray.DoubleClick += (_, _) => ShowShell();
 
         _foreground.SyncContext = SynchronizationContext.Current;
         _foreground.Start();
@@ -77,6 +90,72 @@ internal sealed class TrayAppContext : ApplicationContext
         _usageTimer.Start();
 
         _ = SafePollStatusAsync("initial");
+        _ = StartShellWhenReadyAsync();
+    }
+
+    private async Task StartShellWhenReadyAsync()
+    {
+        try
+        {
+            var cfg = await _api.GetAsync("desktop/shell-config").ConfigureAwait(true);
+            if (cfg is { } c && JsonUtil.IsObject(c))
+            {
+                if (JsonUtil.TryInt(c, "startupDelaySec", out var d))
+                    _startupDelaySec = Math.Clamp(d, 0, 120);
+                if (JsonUtil.TryInt(c, "layoutPollSec", out var p))
+                    _layoutPollSec = Math.Clamp(p, 15, 600);
+            }
+
+            if (_startupDelaySec > 0)
+                await Task.Delay(TimeSpan.FromSeconds(_startupDelaySec)).ConfigureAwait(true);
+
+            ShowShell();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("StartShellWhenReadyAsync", ex);
+            try { ShowShell(); }
+            catch (Exception ex2) { AppLog.Error("ShowShell fallback", ex2); }
+        }
+    }
+
+    private void ShowShell()
+    {
+        void Open()
+        {
+            if (_shell == null)
+            {
+                _shell = new ShellWindow(_layouts, _registry, _dataHub, _bus);
+                _shell.CloseToTrayRequested += () => AppLog.Info("Shell hidden to tray");
+                System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(_shell);
+                _ = BootstrapShellAsync(_shell);
+            }
+
+            if (!_shell.IsVisible)
+                _shell.Show();
+            _shell.WindowState = System.Windows.WindowState.Maximized;
+            _shell.Activate();
+            _shell.Resume();
+        }
+
+        if (System.Windows.Application.Current?.Dispatcher.CheckAccess() == true)
+            Open();
+        else if (System.Windows.Application.Current != null)
+            System.Windows.Application.Current.Dispatcher.Invoke(Open);
+        else
+            Open();
+    }
+
+    private async Task BootstrapShellAsync(ShellWindow shell)
+    {
+        try
+        {
+            await shell.BootstrapAsync(_layoutPollSec).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("BootstrapShellAsync", ex);
+        }
     }
 
     private async Task SafePollStatusAsync(string reason)
@@ -102,7 +181,6 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private void SchedulePollRetry()
     {
-        // Keep polling after faults — no crash dialog; back off a bit on streaks.
         var delayMs = Math.Min(30_000, 3_000 * Math.Max(1, _pollFailStreak));
         _pollRetryTimer.Stop();
         _pollRetryTimer.Interval = delayMs;
@@ -112,17 +190,6 @@ internal sealed class TrayAppContext : ApplicationContext
     private ContextMenuStrip BuildMenu()
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Refresh status", null, (_, _) => _ = SafePollStatusAsync("menu"));
-        menu.Items.Add(new ToolStripSeparator());
-        var autostart = new ToolStripMenuItem("Start with Windows") { Checked = _config.Autostart, CheckOnClick = true };
-        autostart.CheckedChanged += (_, _) =>
-        {
-            _config.Autostart = autostart.Checked;
-            _config.Save();
-            Autostart.SetEnabled(_config.Autostart);
-        };
-        menu.Items.Add(autostart);
-        menu.Items.Add("Exit", null, (_, _) => ExitThread());
         menu.Opening += (_, _) =>
         {
             menu.Items.Clear();
@@ -134,6 +201,7 @@ internal sealed class TrayAppContext : ApplicationContext
             menu.Items.Add($"Foreground: {_foreground.CurrentKey}");
             menu.Items.Add($"Online: {(_api.LastOnline ? "yes" : "no")}");
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Show Anchor", null, (_, _) => ShowShell());
             menu.Items.Add("Refresh status", null, (_, _) => _ = SafePollStatusAsync("menu"));
             var auto2 = new ToolStripMenuItem("Start with Windows") { Checked = _config.Autostart, CheckOnClick = true };
             auto2.CheckedChanged += (_, _) =>
@@ -158,7 +226,6 @@ internal sealed class TrayAppContext : ApplicationContext
             _usage.Add(_foreground.CurrentKey, _foreground.CurrentCategory, delta);
         }
 
-        // Re-read browser domain periodically while Chrome/Edge stay focused.
         if (BrowserDomainReader.IsBrowser(_foreground.CurrentProcess))
         {
             _foreground.Refresh(NativeMethods.GetForegroundWindow());
@@ -393,11 +460,25 @@ internal sealed class TrayAppContext : ApplicationContext
         _statusTimer.Stop();
         _usageTimer.Stop();
         _pollRetryTimer.Stop();
-        _pollRetryTimer.Dispose();
         _foreground.Dispose();
         _overlay.Close();
         _tray.Visible = false;
         _tray.Dispose();
+        try
+        {
+            if (_shell != null)
+            {
+                var shell = _shell;
+                _shell = null;
+                void CloseShell() => shell.ForceClose();
+                if (System.Windows.Application.Current?.Dispatcher.CheckAccess() == true)
+                    CloseShell();
+                else
+                    System.Windows.Application.Current?.Dispatcher.Invoke(CloseShell);
+            }
+        }
+        catch (Exception ex) { AppLog.Error("shell dispose", ex); }
+        _ = _dataHub.DisposeAsync();
         base.ExitThreadCore();
     }
 }

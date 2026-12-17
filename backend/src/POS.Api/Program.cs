@@ -169,6 +169,7 @@ builder.Services.AddScoped<POS.Application.Services.Prep.PrepItemService>();
 builder.Services.AddScoped<POS.Application.Services.Routine.RoutineSettingsService>();
 builder.Services.AddSingleton<POS.Api.Services.AppReleaseService>();
 builder.Services.AddSingleton<POS.Api.Services.DesktopReleaseService>();
+builder.Services.AddSingleton<POS.Api.Services.DesktopShellStore>();
 builder.Services.Configure<POS.Application.Configuration.DesktopDeviceOptions>(options =>
 {
     builder.Configuration.GetSection(POS.Application.Configuration.DesktopDeviceOptions.SectionName).Bind(options);

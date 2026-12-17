@@ -1,0 +1,229 @@
+using System.Text.Json;
+using MongoDB.Bson;
+using MongoDB.Driver;
+using POS.Core.Constants;
+
+namespace POS.Api.Services;
+
+/// <summary>
+/// Server-driven desktop layout + shell-config (Mongo documents, one per user).
+/// </summary>
+public sealed class DesktopShellStore
+{
+    private const string LayoutCollection = "desktopLayouts";
+    private const string ConfigCollection = "desktopShellConfigs";
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = false
+    };
+
+    private readonly IMongoDatabase _database;
+
+    public DesktopShellStore(IMongoDatabase database) => _database = database;
+
+    public async Task<(JsonElement Layout, string ETag)> GetLayoutAsync(string userId, CancellationToken ct)
+    {
+        var doc = await Layouts().Find(ByUser(userId)).FirstOrDefaultAsync(ct);
+        if (doc == null)
+        {
+            var fresh = DefaultLayout();
+            await PutLayoutAsync(userId, fresh, expectedRevision: null, ct);
+            doc = await Layouts().Find(ByUser(userId)).FirstOrDefaultAsync(ct);
+        }
+
+        var json = doc!["payload"].AsString;
+        using var parsed = JsonDocument.Parse(json);
+        var etag = doc.GetValue("etag", "").AsString;
+        if (string.IsNullOrEmpty(etag))
+            etag = $"W/\"{doc.GetValue("revision", 0).ToInt32()}\"";
+        return (parsed.RootElement.Clone(), etag);
+    }
+
+    public async Task<(JsonElement Layout, string ETag)?> PutLayoutAsync(
+        string userId,
+        JsonElement layout,
+        int? expectedRevision,
+        CancellationToken ct)
+    {
+        var current = await Layouts().Find(ByUser(userId)).FirstOrDefaultAsync(ct);
+        var currentRevision = current?.GetValue("revision", 0).ToInt32() ?? 0;
+        if (expectedRevision is int expected && current != null && expected != currentRevision)
+            return null;
+
+        var nextRevision = currentRevision + 1;
+        var mutable = layout.Clone();
+        using var stream = new MemoryStream();
+        await using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            foreach (var prop in mutable.EnumerateObject())
+            {
+                if (prop.NameEquals("revision") || prop.NameEquals("updatedAt") || prop.NameEquals("schemaVersion"))
+                    continue;
+                prop.WriteTo(writer);
+            }
+
+            writer.WriteNumber("schemaVersion",
+                mutable.TryGetProperty("schemaVersion", out var sv) && sv.ValueKind == JsonValueKind.Number
+                    ? sv.GetInt32()
+                    : 1);
+            writer.WriteNumber("revision", nextRevision);
+            writer.WriteString("updatedAt", DateTime.UtcNow.ToString("O"));
+            writer.WriteEndObject();
+        }
+
+        var payload = System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        var etag = $"W/\"{nextRevision}\"";
+        var bson = new BsonDocument
+        {
+            { "userId", userId },
+            { "revision", nextRevision },
+            { "etag", etag },
+            { "updatedAt", DateTime.UtcNow },
+            { "payload", payload }
+        };
+
+        await Layouts().ReplaceOneAsync(
+            ByUser(userId),
+            bson,
+            new ReplaceOptions { IsUpsert = true },
+            ct);
+
+        using var doc = JsonDocument.Parse(payload);
+        return (doc.RootElement.Clone(), etag);
+    }
+
+    public async Task<JsonElement> GetShellConfigAsync(string userId, CancellationToken ct)
+    {
+        var doc = await Configs().Find(ByUser(userId)).FirstOrDefaultAsync(ct);
+        if (doc == null)
+        {
+            var fresh = DefaultShellConfig();
+            await PutShellConfigAsync(userId, fresh, ct);
+            using var parsed = JsonDocument.Parse(JsonSerializer.Serialize(fresh, JsonOpts));
+            return parsed.RootElement.Clone();
+        }
+
+        using var existing = JsonDocument.Parse(doc["payload"].AsString);
+        return existing.RootElement.Clone();
+    }
+
+    public async Task<JsonElement> PutShellConfigAsync(string userId, object config, CancellationToken ct)
+    {
+        var payload = config is JsonElement el
+            ? el.GetRawText()
+            : JsonSerializer.Serialize(config, JsonOpts);
+
+        // Normalize with defaults for missing fields.
+        using var parsed = JsonDocument.Parse(payload);
+        var root = parsed.RootElement;
+        var normalized = new Dictionary<string, object?>
+        {
+            ["startupDelaySec"] = root.TryGetProperty("startupDelaySec", out var s) && s.ValueKind == JsonValueKind.Number
+                ? s.GetInt32()
+                : 2,
+            ["layoutPollSec"] = root.TryGetProperty("layoutPollSec", out var l) && l.ValueKind == JsonValueKind.Number
+                ? l.GetInt32()
+                : 60,
+            ["idleSuspend"] = !root.TryGetProperty("idleSuspend", out var i) || i.ValueKind != JsonValueKind.False,
+            ["logLevel"] = root.TryGetProperty("logLevel", out var ll) && ll.ValueKind == JsonValueKind.String
+                ? ll.GetString() ?? "info"
+                : "info",
+            ["updateCheckMin"] = root.TryGetProperty("updateCheckMin", out var u) && u.ValueKind == JsonValueKind.Number
+                ? u.GetInt32()
+                : 60
+        };
+
+        var normalizedJson = JsonSerializer.Serialize(normalized, JsonOpts);
+        var bson = new BsonDocument
+        {
+            { "userId", userId },
+            { "updatedAt", DateTime.UtcNow },
+            { "payload", normalizedJson }
+        };
+        await Configs().ReplaceOneAsync(ByUser(userId), bson, new ReplaceOptions { IsUpsert = true }, ct);
+        using var outDoc = JsonDocument.Parse(normalizedJson);
+        return outDoc.RootElement.Clone();
+    }
+
+    public static object WidgetRegistry() => new object[]
+    {
+        new
+        {
+            type = "clock",
+            title = "Clock",
+            minHostVersion = 1,
+            defaultSize = new { w = 4, h = 2 },
+            settingsSchema = new
+            {
+                type = "object",
+                properties = new
+                {
+                    format24h = new { type = "boolean", @default = true },
+                    showDate = new { type = "boolean", @default = true }
+                }
+            },
+            dataSources = Array.Empty<string>()
+        },
+        new
+        {
+            type = "today_top3",
+            title = "Today top 3",
+            minHostVersion = 1,
+            defaultSize = new { w = 6, h = 3 },
+            settingsSchema = new
+            {
+                type = "object",
+                properties = new { }
+            },
+            dataSources = new[] { "/api/Tasks/today" }
+        }
+    };
+
+    public static JsonElement DefaultLayout()
+    {
+        var json = """
+        {
+          "schemaVersion": 1,
+          "revision": 0,
+          "grid": { "columns": 12, "rowHeight": 120, "gap": 12 },
+          "theme": { "background": "#0B0F14", "surface": "#151B24", "text": "#E8EEF7", "muted": "#8B98A8" },
+          "widgets": [
+            {
+              "instanceId": "clock-1",
+              "type": "clock",
+              "x": 0, "y": 0, "w": 4, "h": 2,
+              "visible": true,
+              "settings": { "format24h": true, "showDate": true }
+            },
+            {
+              "instanceId": "today-1",
+              "type": "today_top3",
+              "x": 4, "y": 0, "w": 6, "h": 3,
+              "visible": true,
+              "refreshSec": 120,
+              "settings": {}
+            }
+          ]
+        }
+        """;
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.Clone();
+    }
+
+    private static object DefaultShellConfig() => new
+    {
+        startupDelaySec = 2,
+        layoutPollSec = 60,
+        idleSuspend = true,
+        logLevel = "info",
+        updateCheckMin = 60
+    };
+
+    private IMongoCollection<BsonDocument> Layouts() => _database.GetCollection<BsonDocument>(LayoutCollection);
+    private IMongoCollection<BsonDocument> Configs() => _database.GetCollection<BsonDocument>(ConfigCollection);
+    private static FilterDefinition<BsonDocument> ByUser(string userId) =>
+        Builders<BsonDocument>.Filter.Eq("userId", string.IsNullOrWhiteSpace(userId) ? AppConstants.DefaultUserId : userId);
+}

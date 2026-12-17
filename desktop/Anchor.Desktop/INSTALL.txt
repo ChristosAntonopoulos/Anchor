@@ -1,18 +1,23 @@
-Anchor Desktop — Windows agent
-==============================
+Anchor Desktop — Windows agent + shell
+======================================
 
 Install
 1. Unzip this archive to a permanent folder (e.g. %LOCALAPPDATA%\AnchorDesktop\app).
 2. Run Anchor.Desktop.exe once.
 3. Allow Windows SmartScreen if prompted: More info → Run anyway
    (unsigned sideload build; publisher is not Microsoft-verified).
-4. Confirm the tray icon appears. Right-click for lock / on-track / caps.
-5. Start with Windows is enabled by default (HKCU Run). Toggle via tray menu.
+4. Tray icon appears immediately; the shell opens after a short startup delay.
+5. Close the shell to hide to tray. Tray → "Show Anchor" to reopen.
+6. Start with Windows is enabled by default (HKCU Run). Toggle via tray menu.
+7. Exit fully from the tray menu.
 
 API
 - Default API: http://185.193.66.50:31247/api
 - Release metadata: GET /api/desktop/release
 - Download: GET /api/desktop/release/download
+- Layout: GET/PUT /api/desktop/layout
+- Shell config: GET/PUT /api/desktop/shell-config
+- Widget registry: GET /api/desktop/widgets
 - Phone lock config/status/usage/on-track are reused; desktop sends X-Platform: windows
   and X-Device-Key (baked at publish time).
 
