@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Color = System.Windows.Media.Color;
+using FontFamily = System.Windows.Media.FontFamily;
 using WpfButton = System.Windows.Controls.Button;
 using WpfOrientation = System.Windows.Controls.Orientation;
 using WpfHorizontalAlignment = System.Windows.HorizontalAlignment;
@@ -281,7 +282,9 @@ internal sealed class PinDockControl : Border
         var item = new MenuItem
         {
             Header = header,
-            FontFamily = UiGlyphs.HasGlyphFont() ? UiGlyphs.GlyphFamily : SystemFonts.MessageFontFamily
+            FontFamily = UiGlyphs.HasGlyphFont()
+                ? UiGlyphs.GlyphFamily
+                : System.Windows.SystemFonts.MessageFontFamily
         };
         // Header mixes glyph + text — use Fluent/MDL2 only for the glyph portion via default UI font stack.
         if (UiGlyphs.HasGlyphFont())
