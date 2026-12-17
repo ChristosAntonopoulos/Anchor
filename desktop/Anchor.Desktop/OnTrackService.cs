@@ -22,33 +22,51 @@ internal sealed class OnTrackService
 
     public void ApplyConfig(System.Text.Json.JsonElement? statusOrConfig)
     {
-        if (statusOrConfig is not { } root) return;
-        if (!JsonUtil.TryObject(root, "onTrack", out var ot)) return;
-
-        _enabled = JsonUtil.TryBool(ot, "enabled", out var en) && en;
-        if (JsonUtil.TryInt(ot, "intervalMinutes", out var im))
-            _intervalMinutes = Math.Max(1, im);
-        if (JsonUtil.TryInt(ot, "startMinutes", out var sm))
-            _startMinutes = sm;
-        if (JsonUtil.TryInt(ot, "endMinutes", out var em))
-            _endMinutes = em;
-        if (JsonUtil.TryInt(ot, "missAfterSeconds", out var miss))
-            _missAfterSeconds = Math.Max(15, miss);
-        else
-            _missAfterSeconds = 300; // assignment default: 5 min
-
-        _activeDays.Clear();
-        if (JsonUtil.TryArray(ot, "activeDays", out var days))
+        try
         {
-            foreach (var d in days.EnumerateArray())
-            {
-                if (d.ValueKind == System.Text.Json.JsonValueKind.Number)
-                    _activeDays.Add(d.GetInt32());
-            }
-        }
+            if (statusOrConfig is not { } root) return;
+            if (!JsonUtil.IsObject(root)) return;
+            if (!JsonUtil.TryObject(root, "onTrack", out var ot)) return;
 
-        if (_activeDays.Count == 0)
-            _activeDays = new HashSet<int> { 0, 1, 2, 3, 4, 5, 6 };
+            _enabled = JsonUtil.TryBool(ot, "enabled", out var en) && en;
+            if (JsonUtil.TryInt(ot, "intervalMinutes", out var im))
+                _intervalMinutes = Math.Max(1, im);
+            if (JsonUtil.TryInt(ot, "startMinutes", out var sm))
+                _startMinutes = sm;
+            if (JsonUtil.TryInt(ot, "endMinutes", out var em))
+                _endMinutes = em;
+            if (JsonUtil.TryInt(ot, "missAfterSeconds", out var miss))
+                _missAfterSeconds = Math.Max(15, miss);
+            else
+                _missAfterSeconds = 300; // assignment default: 5 min
+
+            _activeDays.Clear();
+            if (JsonUtil.TryArray(ot, "activeDays", out var days))
+            {
+                foreach (var d in JsonUtil.EnumerateArraySafe(days))
+                {
+                    if (d.ValueKind != System.Text.Json.JsonValueKind.Number) continue;
+                    try
+                    {
+                        if (d.TryGetInt32(out var day))
+                            _activeDays.Add(day);
+                        else if (d.TryGetDouble(out var dd))
+                            _activeDays.Add((int)dd);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // skip bad element
+                    }
+                }
+            }
+
+            if (_activeDays.Count == 0)
+                _activeDays = new HashSet<int> { 0, 1, 2, 3, 4, 5, 6 };
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("OnTrack ApplyConfig", ex);
+        }
     }
 
     public void Tick(IWin32Window owner)

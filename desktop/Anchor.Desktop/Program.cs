@@ -19,10 +19,12 @@ internal static class Program
             return;
         }
 
+        // CatchException + log-only handlers: never show the WinForms crash dialog.
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) =>
         {
             AppLog.Error("Application.ThreadException", e.Exception);
+            // Intentionally no MessageBox — stay in tray and keep polling.
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
@@ -46,6 +48,7 @@ internal static class Program
         catch (Exception ex)
         {
             AppLog.Error("Application.Run fatal", ex);
+            // No crash dialog — process exits quietly after logging.
         }
     }
 }
