@@ -5,9 +5,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 object LauncherEdges {
-    private const val SIDE_DP = 24
-    private const val TOP_DP = 16
-    private const val BOTTOM_DP = 12
+    private const val SIDE_DP = 20
+    private const val TOP_DP = 10
+    private const val BOTTOM_DP = 8
 
     fun bind(view: View) {
         ViewCompat.setOnApplyWindowInsetsListener(view) { target, insets ->

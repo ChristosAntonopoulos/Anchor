@@ -7,7 +7,7 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * Read-only OKX live account feed for the Developer home card.
+ * Read-only OKX live account feed for the Home launcher card.
  * URL is stored as data (prefs) with a baked default — not a hardcoded-only call site.
  */
 object OkxAccountClient {

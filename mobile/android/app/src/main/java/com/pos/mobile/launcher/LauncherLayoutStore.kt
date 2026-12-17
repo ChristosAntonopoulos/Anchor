@@ -7,7 +7,9 @@ import java.io.File
 import java.util.UUID
 
 object LauncherLayoutStore {
-    const val SCHEMA = 4
+    const val SCHEMA = 5
+    const val HOME_CAP = 3
+    const val DEVELOPER_CAP = 6
     private const val FILE = "launcher_layout.json"
 
     fun load(context: Context): LauncherLayout {
@@ -47,9 +49,9 @@ object LauncherLayoutStore {
             widgets = listOf(
                 WidgetInstance("home-next", WidgetRegistry.NEXT_ACTION, WidgetPlacement.HOME, 0),
                 WidgetInstance("home-today", WidgetRegistry.TODAY, WidgetPlacement.HOME, 1),
+                WidgetInstance("home-okx", WidgetRegistry.OKX_ACCOUNT, WidgetPlacement.HOME, 2),
                 WidgetInstance("dev-pipeline", WidgetRegistry.PIPELINE, WidgetPlacement.DEVELOPER, 0),
                 WidgetInstance("dev-cluster", WidgetRegistry.CLUSTER, WidgetPlacement.DEVELOPER, 1),
-                WidgetInstance("dev-okx", WidgetRegistry.OKX_ACCOUNT, WidgetPlacement.DEVELOPER, 2),
             ),
             favorites = emptyList(),
             sawFavoritesPrompt = false,
@@ -84,7 +86,7 @@ object LauncherLayoutStore {
                 settings = item.optJSONObject("settings") ?: JSONObject(),
             )
         }.sortedBy { it.order }
-        val withDefaults = ensureDeveloperDefaults(mapped)
+        val withDefaults = ensurePageDefaults(mapped)
         return LauncherLayout(
             schema = SCHEMA,
             widgets = withDefaults,
@@ -101,25 +103,54 @@ object LauncherLayoutStore {
         ).capped()
     }
 
-    /** Keep Pipeline, Cluster, then OKX on Developer; insert if missing. */
-    private fun ensureDeveloperDefaults(widgets: List<WidgetInstance>): List<WidgetInstance> {
-        val home = widgets.filter { it.placement == WidgetPlacement.HOME }
+    /**
+     * Home: Next, Today, then OKX (migrate OKX off Developer if needed).
+     * Developer: Pipeline, then Cluster. Settings stay on the instance JSON.
+     */
+    private fun ensurePageDefaults(widgets: List<WidgetInstance>): List<WidgetInstance> {
+        val home = widgets.filter { it.placement == WidgetPlacement.HOME }.toMutableList()
         val developer = widgets.filter { it.placement == WidgetPlacement.DEVELOPER }.toMutableList()
-        fun takeOrCreate(typeId: String, instanceId: String): WidgetInstance {
-            val existing = developer.firstOrNull { it.typeId == typeId }
-            developer.removeAll { it.typeId == typeId }
-            return existing ?: WidgetInstance(instanceId, typeId, WidgetPlacement.DEVELOPER, 0)
+
+        // Move any Developer OKX onto Home, preserving instance id + settings.
+        val orphanOkx = developer.filter { it.typeId == WidgetRegistry.OKX_ACCOUNT }
+        developer.removeAll { it.typeId == WidgetRegistry.OKX_ACCOUNT }
+        orphanOkx.forEach { okx ->
+            if (home.none { it.typeId == WidgetRegistry.OKX_ACCOUNT }) {
+                home.add(okx.copy(placement = WidgetPlacement.HOME, instanceId = okx.instanceId.ifBlank { "home-okx" }))
+            }
         }
-        val pipeline = takeOrCreate(WidgetRegistry.PIPELINE, "dev-pipeline")
-        val cluster = takeOrCreate(WidgetRegistry.CLUSTER, "dev-cluster")
-        val okx = takeOrCreate(WidgetRegistry.OKX_ACCOUNT, "dev-okx")
-        val rest = developer.filterNot {
-            it.typeId == WidgetRegistry.PIPELINE ||
-                it.typeId == WidgetRegistry.CLUSTER ||
+
+        fun takeOrCreate(
+            pool: MutableList<WidgetInstance>,
+            typeId: String,
+            instanceId: String,
+            placement: WidgetPlacement,
+        ): WidgetInstance {
+            val existing = pool.firstOrNull { it.typeId == typeId }
+            pool.removeAll { it.typeId == typeId }
+            return existing?.copy(placement = placement)
+                ?: WidgetInstance(instanceId, typeId, placement, 0)
+        }
+
+        val next = takeOrCreate(home, WidgetRegistry.NEXT_ACTION, "home-next", WidgetPlacement.HOME)
+        val today = takeOrCreate(home, WidgetRegistry.TODAY, "home-today", WidgetPlacement.HOME)
+        val okx = takeOrCreate(home, WidgetRegistry.OKX_ACCOUNT, "home-okx", WidgetPlacement.HOME)
+        val homeRest = home.filterNot {
+            it.typeId == WidgetRegistry.NEXT_ACTION ||
+                it.typeId == WidgetRegistry.TODAY ||
                 it.typeId == WidgetRegistry.OKX_ACCOUNT
         }
-        val ordered = listOf(pipeline, cluster, okx) + rest
-        return home + ordered.mapIndexed { index, widget -> widget.copy(order = index) }
+        val orderedHome = listOf(next, today, okx) + homeRest
+
+        val pipeline = takeOrCreate(developer, WidgetRegistry.PIPELINE, "dev-pipeline", WidgetPlacement.DEVELOPER)
+        val cluster = takeOrCreate(developer, WidgetRegistry.CLUSTER, "dev-cluster", WidgetPlacement.DEVELOPER)
+        val developerRest = developer.filterNot {
+            it.typeId == WidgetRegistry.PIPELINE || it.typeId == WidgetRegistry.CLUSTER
+        }
+        val orderedDeveloper = listOf(pipeline, cluster) + developerRest
+
+        return orderedHome.mapIndexed { index, widget -> widget.copy(order = index, placement = WidgetPlacement.HOME) } +
+            orderedDeveloper.mapIndexed { index, widget -> widget.copy(order = index, placement = WidgetPlacement.DEVELOPER) }
     }
 }
 
@@ -129,8 +160,8 @@ data class LauncherLayout(
     val favorites: List<FavoriteApp>,
     val sawFavoritesPrompt: Boolean,
 ) {
-    fun homeWidgets() = widgets.filter { it.placement == WidgetPlacement.HOME }.sortedBy { it.order }.take(2)
-    fun developerWidgets() = widgets.filter { it.placement == WidgetPlacement.DEVELOPER }.sortedBy { it.order }.take(6)
+    fun homeWidgets() = widgets.filter { it.placement == WidgetPlacement.HOME }.sortedBy { it.order }.take(LauncherLayoutStore.HOME_CAP)
+    fun developerWidgets() = widgets.filter { it.placement == WidgetPlacement.DEVELOPER }.sortedBy { it.order }.take(LauncherLayoutStore.DEVELOPER_CAP)
 
     fun capped(): LauncherLayout {
         val home = homeWidgets().mapIndexed { index, widget -> widget.copy(order = index) }

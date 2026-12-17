@@ -36,9 +36,10 @@ data class OkxAccountSnapshot(
 }
 
 /**
- * Compact Developer home card for live OKX account equity.
+ * Compact Home card for live OKX account equity.
  * Polls every 5 minutes while the provider is alive; HomeActivity also refreshes on resume.
  * On failure keeps last-good and shows "stale" — never crashes the launcher.
+ * Account URL stays data-driven (SharedPreferences + optional widget settings.accountUrl).
  */
 class OkxStatusProvider(
     private val appContext: Context,
@@ -167,7 +168,8 @@ class OkxStatusProvider(
             .ifBlank { null }
     }
 
-    override fun actionLabel() = "Refresh"
+    // Tap refreshes; hide the header action to keep the card quiet.
+    override fun actionLabel() = null
     override fun primaryAction() = WidgetAction.Refresh(instance.instanceId)
 
     override fun tapAction(): WidgetAction = WidgetAction.Refresh(instance.instanceId)

@@ -109,17 +109,22 @@ class TodayGlanceProvider(
     }
 
     override fun primaryLabel() = "Today"
+    // Rows carry Block/Meal; keep body empty so the card stays one-line compact.
     override fun body(): String {
         val value = (state as? WidgetUiState.Content)?.value ?: return "Open Personal AI to load today."
-        val block = if (value.blockMeta.isBlank()) value.blockTitle else "${value.blockTitle} · ${value.blockMeta}"
-        val meal = if (value.mealMeta.isBlank()) value.mealTitle else "${value.mealTitle} · ${value.mealMeta}"
-        return "$block\n$meal"
+        return if (value.blockTitle.isBlank() && value.mealTitle.isBlank()) {
+            "Open Personal AI to load today."
+        } else {
+            ""
+        }
     }
     override fun status() = if ((state as? WidgetUiState.Content)?.sample == true) "Sample until Today loads" else null
-    override fun actionLabel() = "Today"
+    override fun actionLabel() = null
     override fun primaryAction() = WidgetAction.OpenRoute("pos://os/now")
+    override fun tapAction() = WidgetAction.OpenRoute("pos://os/now")
     override fun rows(): List<WidgetRow> {
         val value = (state as? WidgetUiState.Content)?.value ?: return emptyList()
+        if (value.blockTitle.isBlank() && value.mealTitle.isBlank()) return emptyList()
         return listOf(
             WidgetRow("Block", value.blockTitle, value.blockMeta, WidgetAction.OpenRoute("pos://os/block")),
             WidgetRow("Meal", value.mealTitle, value.mealMeta, WidgetAction.OpenRoute("pos://os/meals")),

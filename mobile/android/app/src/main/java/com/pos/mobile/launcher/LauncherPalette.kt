@@ -23,7 +23,7 @@ object LauncherPalette {
 
     fun card(): GradientDrawable = GradientDrawable().apply {
         setColor(surface)
-        cornerRadius = 26f
+        cornerRadius = 18f
         setStroke(1, hairline)
     }
 

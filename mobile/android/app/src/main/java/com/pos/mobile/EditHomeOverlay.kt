@@ -6,6 +6,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.pos.mobile.launcher.LauncherLayout
+import com.pos.mobile.launcher.LauncherLayoutStore
 import com.pos.mobile.launcher.LauncherPalette
 import com.pos.mobile.launcher.WidgetInstance
 import com.pos.mobile.launcher.WidgetPlacement
@@ -26,7 +27,7 @@ class EditHomeOverlay(
         setBackgroundColor(LauncherPalette.charcoal)
         addView(LauncherPalette.text(this, 22f, LauncherPalette.text, true).apply { text = "Edit Home" })
         addView(LauncherPalette.text(this, 13f, LauncherPalette.muted).apply {
-            text = "Two cards on Home. Developer is a swipe away. Pin apps from All apps."
+            text = "Three cards on Home. Developer is a swipe away. Pin apps from All apps."
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = LauncherPalette.dp(this@EditHomeOverlay, 4)
         })
@@ -116,7 +117,7 @@ class EditHomeOverlay(
 
     private fun add(typeId: String, placement: WidgetPlacement) {
         val current = if (placement == WidgetPlacement.HOME) layout.homeWidgets() else layout.developerWidgets()
-        val cap = if (placement == WidgetPlacement.HOME) 2 else 6
+        val cap = if (placement == WidgetPlacement.HOME) LauncherLayoutStore.HOME_CAP else LauncherLayoutStore.DEVELOPER_CAP
         if (current.size >= cap) return
         val next = WidgetInstance(
             instanceId = UUID.randomUUID().toString(),
