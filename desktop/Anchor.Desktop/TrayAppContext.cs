@@ -48,6 +48,9 @@ internal sealed class TrayAppContext : ApplicationContext
         _dataHub = new DataHub(_api);
         _layouts = new LayoutService(_api);
 
+        // Always rewrite an existing Run value to this exe (unstick Downloads\… paths),
+        // then honor config for create/delete.
+        Autostart.RewriteExistingPath();
         if (_config.Autostart)
             Autostart.SetEnabled(true);
 

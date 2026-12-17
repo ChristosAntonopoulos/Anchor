@@ -609,13 +609,16 @@ stages:
         rm -rf desktop/Anchor.Desktop/bin desktop/Anchor.Desktop/obj
         mkdir -p "$OUT" "$(dirname "$ZIP_PATH")"
         FILE_VERSION="${VERSION_NAME}.0"
-        echo "Publishing Anchor.Desktop ${VERSION_NAME} (FileVersion=${FILE_VERSION}) into clean OUT=$OUT"
+        echo "Publishing Anchor.Desktop ${VERSION_NAME} (FileVersion=${FILE_VERSION}) single-file into clean OUT=$OUT"
         dotnet publish desktop/Anchor.Desktop/Anchor.Desktop.csproj \
           -c Release \
           -r win-x64 \
           --self-contained true \
           --force \
-          -p:PublishSingleFile=false \
+          -p:PublishSingleFile=true \
+          -p:IncludeNativeLibrariesForSelfExtract=true \
+          -p:SatelliteResourceLanguages=en \
+          -p:EnableCompressionInSingleFile=false \
           -p:PublishReadyToRun=true \
           -p:EnableWindowsTargeting=true \
           -p:Version="${VERSION_NAME}" \
@@ -623,17 +626,7 @@ stages:
           -p:FileVersion="${FILE_VERSION}" \
           -p:InformationalVersion="${VERSION_NAME}" \
           -o "$OUT"
-        # Ship UIAutomation beside the exe for reflection domain reads.
-        UIA_DIR=$(find "$HOME/.nuget/packages/microsoft.windowsdesktop.app.runtime.win-x64" -type d -path '*/runtimes/win-x64/lib/net8.0' 2>/dev/null | sort -V | tail -1 || true)
-        if [ -n "$UIA_DIR" ]; then
-          cp -f "$UIA_DIR/UIAutomationClient.dll" "$OUT/" 2>/dev/null || true
-          cp -f "$UIA_DIR/UIAutomationTypes.dll" "$OUT/" 2>/dev/null || true
-          cp -f "$UIA_DIR/UIAutomationProvider.dll" "$OUT/" 2>/dev/null || true
-          echo "Bundled UIAutomation from $UIA_DIR"
-        else
-          echo "##[warning]UIAutomation runtime pack not found; browser domain reads may fall back to process name."
-        fi
-        # Gate: refuse to zip unless FileVersion matches this build and shell types are present.
+        # Gate: single-file only — FileVersion match, BUNDLE + shell markers, zip allowlist ≤3 files.
         export FILE_VERSION
         python3 - <<'PY'
         import os, struct, sys, zipfile
@@ -641,24 +634,30 @@ stages:
         out = os.environ["OUT"]
         zip_path = os.environ["ZIP_PATH"]
         expected = os.environ["FILE_VERSION"]
+        allowed = ("Anchor.Desktop.exe", "appsettings.json", "INSTALL.txt")
         exe = os.path.join(out, "Anchor.Desktop.exe")
         if not os.path.isfile(exe):
             print("ERROR: Anchor.Desktop.exe missing from publish output:", out, file=sys.stderr)
             sys.exit(1)
 
-        # Folder publish must produce managed dll beside apphost (never a stale single-file bundle).
+        # Single-file must NOT leave a managed dll beside the apphost (that is folder publish).
         dll = os.path.join(out, "Anchor.Desktop.dll")
-        if not os.path.isfile(dll):
-            print("ERROR: Anchor.Desktop.dll missing — publish looks like single-file/stale output:", out, file=sys.stderr)
+        if os.path.isfile(dll):
+            print("ERROR: Anchor.Desktop.dll present — publish is folder layout, not single-file:", dll, file=sys.stderr)
             sys.exit(1)
 
-        candidates = [exe, dll]
+        with open(exe, "rb") as f:
+            exe_blob = f.read()
+        if exe_blob[:2] != b"MZ":
+            print("ERROR: Anchor.Desktop.exe is not a PE", file=sys.stderr)
+            sys.exit(1)
+        # .NET single-file host embeds this marker.
+        if b".net core bundle" not in exe_blob and b"BUNDLE" not in exe_blob:
+            print("ERROR: exe missing single-file BUNDLE marker — refusing to zip stale/non-bundle output.", file=sys.stderr)
+            sys.exit(1)
+        print("Single-file BUNDLE marker present")
 
-        def all_pe_file_versions(path):
-            with open(path, "rb") as f:
-                data = f.read()
-            if data[:2] != b"MZ":
-                return []
+        def all_pe_file_versions(data):
             marker = "VS_VERSION_INFO".encode("utf-16le")
             idx = 0
             found = []
@@ -680,68 +679,46 @@ stages:
             return found
 
         # Prefer app stamp (1.0.*) over embedded runtime host (8.0.*).
+        vers = all_pe_file_versions(exe_blob)
         file_ver = None
-        ver_source = None
-        all_found = []
-        for cand in candidates:
-            vers = all_pe_file_versions(cand)
-            all_found.extend((os.path.basename(cand), v) for v in vers)
-            for v in vers:
-                if v == expected:
-                    file_ver = v
-                    ver_source = os.path.basename(cand)
-                    break
-            if file_ver:
+        for v in vers:
+            if v == expected:
+                file_ver = v
                 break
+        if file_ver is None:
             for v in vers:
                 if v.startswith("1."):
                     file_ver = v
-                    ver_source = os.path.basename(cand)
                     break
-            if file_ver:
-                break
 
         print("Published exe size:", os.path.getsize(exe))
-        print("PE FileVersions seen:", all_found)
-        print("Chosen FileVersion:", file_ver, "from", ver_source, "expected:", expected)
+        print("PE FileVersions seen:", vers)
+        print("Chosen FileVersion:", file_ver, "expected:", expected)
         if file_ver != expected:
             print("ERROR: stale or unstamped exe — FileVersion mismatch; refusing to zip.", file=sys.stderr)
             sys.exit(1)
 
-        # Prove WPF shell types from this tip are inside publish output (exe and/or dll).
+        # Prove WPF shell types are inside the single-file bundle.
         needles = (b"ShellWindow", b"WidgetHostControl", b"Anchor.Desktop.Host")
-        found = {n: False for n in needles}
-        for root, _, files in os.walk(out):
-            for name in files:
-                if not name.lower().endswith((".exe", ".dll")):
-                    continue
-                path = os.path.join(root, name)
-                try:
-                    with open(path, "rb") as f:
-                        blob = f.read()
-                except OSError:
-                    continue
-                for n in needles:
-                    if not found[n] and n in blob:
-                        found[n] = True
-                if all(found.values()):
-                    break
-            if all(found.values()):
-                break
-        missing = [n.decode() for n, ok in found.items() if not ok]
+        missing = [n.decode() for n in needles if n not in exe_blob]
         if missing:
-            print("ERROR: published output missing shell marker(s):", ", ".join(missing), file=sys.stderr)
+            print("ERROR: published exe missing shell marker(s):", ", ".join(missing), file=sys.stderr)
             sys.exit(1)
         print("Shell markers present: ShellWindow, WidgetHostControl, Anchor.Desktop.Host")
 
-        file_count = 0
+        missing_ship = [name for name in allowed if not os.path.isfile(os.path.join(out, name))]
+        if missing_ship:
+            print("ERROR: publish output missing required ship file(s):", ", ".join(missing_ship), file=sys.stderr)
+            sys.exit(1)
+
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            for root, _, files in os.walk(out):
-                for name in files:
-                    full = os.path.join(root, name)
-                    zf.write(full, arcname=os.path.relpath(full, out))
-                    file_count += 1
-        print("Wrote", zip_path, "files", file_count, "size", os.path.getsize(zip_path))
+            for name in allowed:
+                zf.write(os.path.join(out, name), arcname=name)
+        names = zipfile.ZipFile(zip_path).namelist()
+        if len(names) > 3 or set(names) != set(allowed):
+            print("ERROR: zip must contain exactly", allowed, "got", names, file=sys.stderr)
+            sys.exit(1)
+        print("Wrote", zip_path, "files", names, "size", os.path.getsize(zip_path))
         PY
         ls -lh "$ZIP_PATH"
         echo "Publish output top-level:"
