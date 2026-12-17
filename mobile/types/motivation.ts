@@ -8,3 +8,7 @@ export type MotivationClip = {
   enabled: boolean;
   createdAt: string;
 };
+
+export type MotivationSettings = {
+  morningBackgroundEnabled: boolean;
+};

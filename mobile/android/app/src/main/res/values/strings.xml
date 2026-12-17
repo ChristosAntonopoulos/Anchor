@@ -110,6 +110,7 @@
   <string name="hardcore_lock_title">Phone locked</string>
   <string name="hardcore_lock_open_phone">Open Phone</string>
   <string name="hardcore_lock_open_motivation">Motivation</string>
+  <string name="hardcore_lock_open_random">Random</string>
   <string name="hardcore_lock_emergency">Emergency escape</string>
   <string name="hardcore_lock_scan_key">Scan key</string>
   <string name="scan_key_title">Scan physical key</string>

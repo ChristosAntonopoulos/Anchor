@@ -28,6 +28,23 @@ WORKDIR /app
 # Create non-root user
 RUN groupadd -r appuser && useradd -r -g appuser appuser
 
+# yt-dlp + ffmpeg + node (JS runtime for extractor challenges) + curl (healthcheck)
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        ffmpeg \
+        nodejs \
+        python3 \
+    && curl -fsSL -o /usr/local/bin/yt-dlp \
+        https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \
+    && chmod a+rx /usr/local/bin/yt-dlp \
+    && ln -sf /usr/bin/node /usr/local/bin/node \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /tmp/motivation-dl \
+    && chown -R appuser:appuser /tmp/motivation-dl
+
 # Copy published files
 COPY --from=build /app/publish .
 
@@ -44,6 +61,7 @@ EXPOSE 5001
 # Set environment variables
 ENV ASPNETCORE_URLS=http://+:5000
 ENV ASPNETCORE_ENVIRONMENT=Production
+ENV PATH="/usr/local/bin:/usr/bin:${PATH}"
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \

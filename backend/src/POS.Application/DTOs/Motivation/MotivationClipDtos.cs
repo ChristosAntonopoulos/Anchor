@@ -18,3 +18,25 @@ public class PatchMotivationClipRequest
     public int? Order { get; set; }
     public bool? Enabled { get; set; }
 }
+
+public class FromUrlMotivationClipRequest
+{
+    public string Url { get; set; } = string.Empty;
+    public string? Title { get; set; }
+}
+
+public class ReorderMotivationClipsRequest
+{
+    public List<string> Ids { get; set; } = new();
+}
+
+public class MotivationSettingsDto
+{
+    /// <summary>Play a random enabled clip as background audio during ACTIVE morning.</summary>
+    public bool MorningBackgroundEnabled { get; set; } = true;
+}
+
+public class UpdateMotivationSettingsRequest
+{
+    public bool? MorningBackgroundEnabled { get; set; }
+}

@@ -403,6 +403,20 @@ public static class MongoDbConfiguration
                 Builders<POS.Core.Entities.PhoneLock.PhoneLockEventLog>.IndexKeys
                     .Ascending(x => x.UserId)
                     .Descending(x => x.AtUtc)));
+
+        var motivationClips = database.GetCollection<POS.Core.Entities.Motivation.MotivationClip>("motivationClips");
+        motivationClips.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Motivation.MotivationClip>(
+                Builders<POS.Core.Entities.Motivation.MotivationClip>.IndexKeys.Ascending(x => x.SourceUrl)));
+        motivationClips.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Motivation.MotivationClip>(
+                Builders<POS.Core.Entities.Motivation.MotivationClip>.IndexKeys.Ascending(x => x.Order)));
+
+        var motivationSettings = database.GetCollection<POS.Core.Entities.Motivation.MotivationSettings>("motivationSettings");
+        motivationSettings.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Motivation.MotivationSettings>(
+                Builders<POS.Core.Entities.Motivation.MotivationSettings>.IndexKeys.Ascending(x => x.UserId),
+                new CreateIndexOptions { Unique = true }));
     }
 
     /// <summary>
