@@ -62,16 +62,24 @@ internal sealed class ApiClient
     /// <summary>Prefer envelope.data when present and non-null; never return Null/Undefined JsonElement.</summary>
     private static JsonElement? ExtractData(JsonElement root)
     {
-        if (JsonUtil.IsObject(root) && JsonUtil.TryProp(root, "data", out var data))
+        try
         {
-            if (data.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
-                return null;
-            return data.Clone();
-        }
+            if (JsonUtil.IsObject(root) && JsonUtil.TryProp(root, "data", out var data))
+            {
+                if (data.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                    return null;
+                return data.Clone();
+            }
 
-        if (root.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            if (root.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                return null;
+            return root.Clone();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("ExtractData failed", ex);
             return null;
-        return root.Clone();
+        }
     }
 
     private HttpRequestMessage CreateRequest(HttpMethod method, string path)
