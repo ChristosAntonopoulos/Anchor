@@ -6,17 +6,19 @@ Install
 2. Run Anchor.Desktop.exe once.
 3. Allow Windows SmartScreen if prompted: More info → Run anyway
    (unsigned sideload build; publisher is not Microsoft-verified).
-4. Tray icon appears immediately; the shell opens after a short startup delay.
-5. Close the shell to hide to tray. Tray → "Show Anchor" to reopen.
-6. Start with Windows is enabled by default (HKCU Run). Toggle via tray menu.
-7. Exit fully from the tray menu.
+4. Tray icon appears immediately; the home layer attaches after a short startup delay.
+5. Tray → "Exit home layer" closes the home (desktop icons return); "Show home" brings it back.
+6. Tray → "Show Anchor" opens the classic window mode. Start with Windows via tray toggle.
+7. Kill switches: Anchor.Desktop.exe --no-home, or create %LOCALAPPDATA%\AnchorDesktop\home.off
+8. Exit fully from the tray menu.
 
 API
 - Default API: http://185.193.66.50:31247/api
 - Release metadata: GET /api/desktop/release
 - Download: GET /api/desktop/release/download
 - Layout: GET/PUT /api/desktop/layout
-- Shell config: GET/PUT /api/desktop/shell-config
+- Pins: GET/PUT/POST/PATCH/DELETE /api/desktop/pins (+ /reorder)
+- Shell config: GET/PUT /api/desktop/shell-config (homeLayer / dock / launcher keys)
 - Widget registry: GET /api/desktop/widgets
 - Phone lock config/status/usage/on-track are reused; desktop sends X-Platform: windows
   and X-Device-Key (baked at publish time).

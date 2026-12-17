@@ -7,6 +7,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
     <ApplicationIcon />
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>Anchor.Desktop</AssemblyName>
     <RootNamespace>Anchor.Desktop</RootNamespace>
     <!-- Pipeline overrides Version/AssemblyVersion/FileVersion with Build.BuildId. -->

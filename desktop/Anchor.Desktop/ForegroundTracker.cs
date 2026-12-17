@@ -10,6 +10,7 @@ internal sealed class ForegroundTracker : IDisposable
     public string CurrentProcess { get; private set; } = string.Empty;
     public string CurrentKey { get; private set; } = string.Empty;
     public string CurrentCategory { get; private set; } = "process";
+    public int CurrentPid { get; private set; }
 
     public event Action? Changed;
 
@@ -65,6 +66,7 @@ internal sealed class ForegroundTracker : IDisposable
             // Never track ourselves.
             if (name is "anchor.desktop") return;
 
+            CurrentPid = (int)pid;
             CurrentProcess = name;
             if (BrowserDomainReader.IsBrowser(name))
             {
