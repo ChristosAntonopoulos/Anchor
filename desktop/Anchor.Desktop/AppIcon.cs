@@ -2,8 +2,9 @@ using System.Drawing;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Icon = System.Drawing.Icon;
+using ImageSource = System.Windows.Media.ImageSource;
 
 namespace Anchor.Desktop;
 
