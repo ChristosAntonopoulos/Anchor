@@ -131,19 +131,30 @@ internal sealed class TrayAppContext : ApplicationContext
                 _ = BootstrapShellAsync(_shell);
             }
 
+            // Never Topmost / never force fullscreen — closable normal window only.
+            _shell.Topmost = false;
             if (!_shell.IsVisible)
                 _shell.Show();
-            _shell.WindowState = System.Windows.WindowState.Maximized;
+            if (_shell.WindowState == System.Windows.WindowState.Minimized)
+                _shell.WindowState = System.Windows.WindowState.Normal;
             _shell.Activate();
             _shell.Resume();
         }
 
-        if (System.Windows.Application.Current?.Dispatcher.CheckAccess() == true)
-            Open();
-        else if (System.Windows.Application.Current != null)
-            System.Windows.Application.Current.Dispatcher.Invoke(Open);
-        else
-            Open();
+        try
+        {
+            if (System.Windows.Application.Current?.Dispatcher.CheckAccess() == true)
+                Open();
+            else if (System.Windows.Application.Current != null)
+                System.Windows.Application.Current.Dispatcher.Invoke(Open);
+            else
+                Open();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("ShowShell", ex);
+            try { _shell?.HideToTray(); } catch { /* stay in tray */ }
+        }
     }
 
     private async Task BootstrapShellAsync(ShellWindow shell)
@@ -155,6 +166,19 @@ internal sealed class TrayAppContext : ApplicationContext
         catch (Exception ex)
         {
             AppLog.Error("BootstrapShellAsync", ex);
+            // Startup failure must not leave a blocking black window — fall back to tray.
+            try
+            {
+                void Hide() => shell.HideToTray();
+                if (System.Windows.Application.Current?.Dispatcher.CheckAccess() == true)
+                    Hide();
+                else
+                    System.Windows.Application.Current?.Dispatcher.Invoke(Hide);
+            }
+            catch (Exception hideEx)
+            {
+                AppLog.Error("BootstrapShellAsync hide-to-tray", hideEx);
+            }
         }
     }
 
