@@ -8,8 +8,8 @@
     <ApplicationIcon />
     <AssemblyName>Anchor.Desktop</AssemblyName>
     <RootNamespace>Anchor.Desktop</RootNamespace>
-    <Version>1.0.0</Version>
-    <InformationalVersion>1.0.0</InformationalVersion>
+    <Version>1.0.1498</Version>
+    <InformationalVersion>1.0.1498</InformationalVersion>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

@@ -29,9 +29,9 @@ internal sealed class AppConfig
                 ApplyJson(cfg, File.ReadAllText(ConfigPath));
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Keep defaults.
+            AppLog.Error("AppConfig.Load failed; keeping defaults", ex);
         }
 
         if (string.IsNullOrWhiteSpace(cfg.DeviceId))
@@ -56,9 +56,9 @@ internal sealed class AppConfig
             });
             File.WriteAllText(ConfigPath, json);
         }
-        catch
+        catch (Exception ex)
         {
-            // Non-fatal.
+            AppLog.Error("AppConfig.Save failed", ex);
         }
     }
 
@@ -66,11 +66,21 @@ internal sealed class AppConfig
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
-        if (root.TryGetProperty("apiBaseUrl", out var api)) cfg.ApiBaseUrl = api.GetString() ?? cfg.ApiBaseUrl;
-        if (root.TryGetProperty("deviceKey", out var dk)) cfg.DeviceKey = dk.GetString() ?? cfg.DeviceKey;
-        if (root.TryGetProperty("anchorApiKey", out var ak)) cfg.AnchorApiKey = ak.GetString() ?? cfg.AnchorApiKey;
-        if (root.TryGetProperty("autostart", out var a) && a.ValueKind is JsonValueKind.True or JsonValueKind.False)
-            cfg.Autostart = a.GetBoolean();
-        if (root.TryGetProperty("deviceId", out var id)) cfg.DeviceId = id.GetString() ?? cfg.DeviceId;
+        if (!JsonUtil.IsObject(root)) return;
+
+        var api = JsonUtil.TryString(root, "apiBaseUrl");
+        if (!string.IsNullOrWhiteSpace(api)) cfg.ApiBaseUrl = api!;
+
+        var dk = JsonUtil.TryString(root, "deviceKey");
+        if (dk != null) cfg.DeviceKey = dk;
+
+        var ak = JsonUtil.TryString(root, "anchorApiKey");
+        if (ak != null) cfg.AnchorApiKey = ak;
+
+        if (JsonUtil.TryBool(root, "autostart", out var a))
+            cfg.Autostart = a;
+
+        var id = JsonUtil.TryString(root, "deviceId");
+        if (!string.IsNullOrWhiteSpace(id)) cfg.DeviceId = id!;
     }
 }

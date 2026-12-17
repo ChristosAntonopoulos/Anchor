@@ -46,23 +46,49 @@ internal sealed class TrayAppContext : ApplicationContext
 
         _foreground.SyncContext = SynchronizationContext.Current;
         _foreground.Start();
-        _foreground.Changed += () => EvaluateOverlay();
+        _foreground.Changed += () =>
+        {
+            try { EvaluateOverlay(); }
+            catch (Exception ex) { AppLog.Error("Foreground.Changed", ex); }
+        };
 
-        _secondTimer.Tick += (_, _) => OnSecond();
-        _statusTimer.Tick += async (_, _) => await PollStatusAsync();
-        _usageTimer.Tick += async (_, _) => await FlushUsageAsync();
+        _secondTimer.Tick += (_, _) =>
+        {
+            try { OnSecond(); }
+            catch (Exception ex) { AppLog.Error("secondTimer", ex); }
+        };
+        _statusTimer.Tick += async (_, _) =>
+        {
+            try { await PollStatusAsync(); }
+            catch (Exception ex) { AppLog.Error("statusTimer", ex); }
+        };
+        _usageTimer.Tick += async (_, _) =>
+        {
+            try { await FlushUsageAsync(); }
+            catch (Exception ex) { AppLog.Error("usageTimer", ex); }
+        };
 
         _secondTimer.Start();
         _statusTimer.Start();
         _usageTimer.Start();
 
-        _ = PollStatusAsync();
+        _ = SafePollStatusAsync();
+    }
+
+    private async Task SafePollStatusAsync()
+    {
+        try { await PollStatusAsync(); }
+        catch (Exception ex) { AppLog.Error("initial PollStatusAsync", ex); }
     }
 
     private ContextMenuStrip BuildMenu()
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Refresh status", null, async (_, _) => await PollStatusAsync());
+        menu.Items.Add("Refresh status", null, async (_, _) =>
+        {
+            try { await PollStatusAsync(); }
+            catch (Exception ex) { AppLog.Error("menu refresh", ex); }
+        });
         menu.Items.Add(new ToolStripSeparator());
         var autostart = new ToolStripMenuItem("Start with Windows") { Checked = _config.Autostart, CheckOnClick = true };
         autostart.CheckedChanged += (_, _) =>
@@ -84,7 +110,11 @@ internal sealed class TrayAppContext : ApplicationContext
             menu.Items.Add($"Foreground: {_foreground.CurrentKey}");
             menu.Items.Add($"Online: {(_api.LastOnline ? "yes" : "no")}");
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Refresh status", null, async (_, _) => await PollStatusAsync());
+            menu.Items.Add("Refresh status", null, async (_, _) =>
+            {
+                try { await PollStatusAsync(); }
+                catch (Exception ex) { AppLog.Error("menu refresh", ex); }
+            });
             var auto2 = new ToolStripMenuItem("Start with Windows") { Checked = _config.Autostart, CheckOnClick = true };
             auto2.CheckedChanged += (_, _) =>
             {
@@ -125,30 +155,33 @@ internal sealed class TrayAppContext : ApplicationContext
     private async Task PollStatusAsync()
     {
         var status = await _api.GetAsync("phone-lock/status");
-        if (status is { } s)
+        if (status is { } s && JsonUtil.IsObject(s))
         {
             ApplyStatus(s);
             _onTrack.ApplyConfig(s);
         }
 
         var score = await _api.GetAsync("phone-lock/on-track/score");
-        if (score is { } sc)
+        if (score is { } sc && JsonUtil.IsObject(sc))
         {
-            var pct = sc.TryGetProperty("scorePercent", out var p) ? p.GetDouble() : 0;
-            var yes = sc.TryGetProperty("yesCount", out var y) ? y.GetInt32() : 0;
-            var miss = sc.TryGetProperty("missCount", out var m) ? m.GetInt32() : 0;
+            var pct = JsonUtil.TryDouble(sc, "scorePercent", out var p) ? p : 0;
+            var yes = JsonUtil.TryInt(sc, "yesCount", out var y) ? y : 0;
+            var miss = JsonUtil.TryInt(sc, "missCount", out var m) ? m : 0;
             _scoreText = $"{pct:0}% (yes {yes}, miss {miss})";
         }
 
         var usage = await _api.GetAsync("phone-lock/usage");
-        if (usage is { } u && u.TryGetProperty("apps", out var apps) && apps.ValueKind == JsonValueKind.Array)
+        if (usage is { } u && JsonUtil.TryArray(u, "apps", out var apps))
         {
             var parts = new List<string>();
             foreach (var app in apps.EnumerateArray().Take(4))
             {
-                var label = app.TryGetProperty("label", out var l) ? l.GetString() : app.GetProperty("packageName").GetString();
-                var used = app.TryGetProperty("usedMinutes", out var um) ? um.GetDouble() : 0;
-                var cap = app.TryGetProperty("minutesPerDay", out var mp) ? mp.GetInt32() : 0;
+                if (!JsonUtil.IsObject(app)) continue;
+                var label = JsonUtil.TryString(app, "label")
+                    ?? JsonUtil.TryString(app, "packageName")
+                    ?? "?";
+                var used = JsonUtil.TryDouble(app, "usedMinutes", out var um) ? um : 0;
+                var cap = JsonUtil.TryInt(app, "minutesPerDay", out var mp) ? mp : 0;
                 parts.Add($"{label} {used:0}/{cap}m");
             }
 
@@ -156,10 +189,10 @@ internal sealed class TrayAppContext : ApplicationContext
         }
 
         var consequence = await _api.GetAsync("phone-lock/consequences");
-        if (consequence is { } c)
+        if (consequence is { } c && JsonUtil.IsObject(c))
         {
-            var active = c.TryGetProperty("active", out var a) && a.GetBoolean();
-            var summary = c.TryGetProperty("summary", out var sum) ? sum.GetString() : null;
+            var active = JsonUtil.TryBool(c, "active", out var a) && a;
+            var summary = JsonUtil.TryString(c, "summary");
             _habitText = active ? (summary ?? "active penalty") : "none";
         }
 
@@ -169,33 +202,36 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private void ApplyStatus(JsonElement s)
     {
-        _lockActive = s.TryGetProperty("lockActive", out var la) && la.GetBoolean();
-        _lockReason = s.TryGetProperty("reason", out var r) ? r.GetString() ?? string.Empty : string.Empty;
-        if (s.TryGetProperty("remainingSeconds", out var rs) && rs.ValueKind == JsonValueKind.Number)
-            _remainingSeconds = rs.GetInt32();
+        _lockActive = JsonUtil.TryBool(s, "lockActive", out var la) && la;
+        _lockReason = JsonUtil.TryString(s, "reason") ?? string.Empty;
+
+        if (JsonUtil.TryInt(s, "remainingSeconds", out var rs))
+            _remainingSeconds = rs;
         else
             _remainingSeconds = null;
 
-        _focusActive = s.TryGetProperty("activeFocus", out var af)
-            && af.ValueKind == JsonValueKind.Object
-            && af.TryGetProperty("active", out var active)
-            && active.GetBoolean();
+        // Nested objects (activeFocus, todayConsequence, onTrack, …) may be JSON null.
+        _focusActive = JsonUtil.TryObject(s, "activeFocus", out var af)
+            && JsonUtil.TryBool(af, "active", out var active)
+            && active;
 
         _allowlist = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (s.TryGetProperty("allowlistPackages", out var al) && al.ValueKind == JsonValueKind.Array)
+        if (JsonUtil.TryArray(s, "allowlistPackages", out var al))
         {
             foreach (var p in al.EnumerateArray())
             {
+                if (p.ValueKind != JsonValueKind.String) continue;
                 var v = p.GetString();
                 if (!string.IsNullOrWhiteSpace(v)) _allowlist.Add(v!);
             }
         }
 
         _capLocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (s.TryGetProperty("capLockedPackages", out var cl) && cl.ValueKind == JsonValueKind.Array)
+        if (JsonUtil.TryArray(s, "capLockedPackages", out var cl))
         {
             foreach (var p in cl.EnumerateArray())
             {
+                if (p.ValueKind != JsonValueKind.String) continue;
                 var v = p.GetString();
                 if (!string.IsNullOrWhiteSpace(v)) _capLocked.Add(v!);
             }
