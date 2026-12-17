@@ -646,14 +646,26 @@ stages:
             print("ERROR: Anchor.Desktop.exe missing from publish output:", out, file=sys.stderr)
             sys.exit(1)
 
-        def read_pe_file_version(path):
+        # Folder publish must produce managed dll beside apphost (never a stale single-file bundle).
+        dll = os.path.join(out, "Anchor.Desktop.dll")
+        if not os.path.isfile(dll):
+            print("ERROR: Anchor.Desktop.dll missing — publish looks like single-file/stale output:", out, file=sys.stderr)
+            sys.exit(1)
+
+        candidates = [exe, dll]
+
+        def all_pe_file_versions(path):
             with open(path, "rb") as f:
                 data = f.read()
             if data[:2] != b"MZ":
-                return None
+                return []
             marker = "VS_VERSION_INFO".encode("utf-16le")
-            idx = data.find(marker)
-            while idx != -1:
+            idx = 0
+            found = []
+            while True:
+                idx = data.find(marker, idx)
+                if idx < 0:
+                    break
                 window = data[idx:idx + 512]
                 sig_at = window.find(b"\xbd\x04\xef\xfe")
                 if sig_at != -1:
@@ -663,26 +675,35 @@ stages:
                     minor = ms & 0xFFFF
                     build = (ls >> 16) & 0xFFFF
                     rev = ls & 0xFFFF
-                    return "%d.%d.%d.%d" % (major, minor, build, rev)
-                idx = data.find(marker, idx + 2)
-            return None
+                    found.append("%d.%d.%d.%d" % (major, minor, build, rev))
+                idx += 2
+            return found
 
-        # Prefer exe apphost stamp; fall back to managed dll (folder publish).
-        candidates = [exe]
-        dll = os.path.join(out, "Anchor.Desktop.dll")
-        if os.path.isfile(dll):
-            candidates.append(dll)
-
+        # Prefer app stamp (1.0.*) over embedded runtime host (8.0.*).
         file_ver = None
         ver_source = None
+        all_found = []
         for cand in candidates:
-            file_ver = read_pe_file_version(cand)
+            vers = all_pe_file_versions(cand)
+            all_found.extend((os.path.basename(cand), v) for v in vers)
+            for v in vers:
+                if v == expected:
+                    file_ver = v
+                    ver_source = os.path.basename(cand)
+                    break
             if file_ver:
-                ver_source = os.path.basename(cand)
+                break
+            for v in vers:
+                if v.startswith("1."):
+                    file_ver = v
+                    ver_source = os.path.basename(cand)
+                    break
+            if file_ver:
                 break
 
         print("Published exe size:", os.path.getsize(exe))
-        print("PE FileVersion:", file_ver, "from", ver_source, "expected:", expected)
+        print("PE FileVersions seen:", all_found)
+        print("Chosen FileVersion:", file_ver, "from", ver_source, "expected:", expected)
         if file_ver != expected:
             print("ERROR: stale or unstamped exe — FileVersion mismatch; refusing to zip.", file=sys.stderr)
             sys.exit(1)
@@ -762,11 +783,17 @@ stages:
         API_BASE="http://185.193.66.50:31247/api"
         VERSION_CODE="${BUILD_BUILDID}"
         VERSION_NAME="1.0.${BUILD_BUILDID}"
-        ZIP_PATH=`find "$PIPELINE_WORKSPACE/desktop" -name 'Anchor.Desktop-*.zip' -type f -print -quit`
-        if [ -z "$ZIP_PATH" ] || [ ! -f "$ZIP_PATH" ]; then
-          echo "ERROR: desktop zip was not in the desktop-agent artifact."
+        # Exact version only — never pick a leftover zip from a prior build on the agent.
+        ZIP_PATH="$PIPELINE_WORKSPACE/desktop/desktop-agent/Anchor.Desktop-${VERSION_NAME}.zip"
+        if [ ! -f "$ZIP_PATH" ]; then
+          ZIP_PATH=`find "$PIPELINE_WORKSPACE/desktop" -name "Anchor.Desktop-${VERSION_NAME}.zip" -type f -print | head -1`
+        fi
+        if [ -z "${ZIP_PATH:-}" ] || [ ! -f "$ZIP_PATH" ]; then
+          echo "ERROR: desktop zip Anchor.Desktop-${VERSION_NAME}.zip was not in the desktop-agent artifact."
+          find "$PIPELINE_WORKSPACE/desktop" -type f -name 'Anchor.Desktop-*.zip' -print || true
           exit 1
         fi
+        echo "Uploading zip: $ZIP_PATH"
 
         APP_RELEASE_TOKEN=`kubectl get secret pos-api-secrets -n "$KUBERNETES_NAMESPACE" -o jsonpath='{.data.AppRelease__UploadToken}' | base64 -d || true`
         if [ -z "$APP_RELEASE_TOKEN" ]; then
