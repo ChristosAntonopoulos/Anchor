@@ -14,11 +14,14 @@ class LauncherPrefsTest {
 
 class LauncherLayoutStoreTest {
     @Test
-    fun defaultHomeHasNextActionAndToday() {
+    fun defaultHomeHasNextTodayAndOkx() {
         val layout = LauncherLayoutStore.defaultLayout()
-        assertEquals(listOf(WidgetRegistry.NEXT_ACTION, WidgetRegistry.TODAY), layout.homeWidgets().map { it.typeId })
         assertEquals(
-            listOf(WidgetRegistry.PIPELINE, WidgetRegistry.CLUSTER, WidgetRegistry.OKX_ACCOUNT),
+            listOf(WidgetRegistry.NEXT_ACTION, WidgetRegistry.TODAY, WidgetRegistry.OKX_ACCOUNT),
+            layout.homeWidgets().map { it.typeId },
+        )
+        assertEquals(
+            listOf(WidgetRegistry.PIPELINE, WidgetRegistry.CLUSTER),
             layout.developerWidgets().map { it.typeId },
         )
     }
@@ -36,7 +39,39 @@ class LauncherLayoutStoreTest {
         val layout = LauncherLayoutStore.parse(raw)
         assertEquals(LauncherLayoutStore.SCHEMA, layout.schema)
         assertEquals(
-            listOf(WidgetRegistry.PIPELINE, WidgetRegistry.CLUSTER, WidgetRegistry.OKX_ACCOUNT),
+            listOf(WidgetRegistry.NEXT_ACTION, WidgetRegistry.TODAY, WidgetRegistry.OKX_ACCOUNT),
+            layout.homeWidgets().map { it.typeId },
+        )
+        assertEquals(
+            listOf(WidgetRegistry.PIPELINE, WidgetRegistry.CLUSTER),
+            layout.developerWidgets().map { it.typeId },
+        )
+    }
+
+    @Test
+    fun migratesOkxFromDeveloperToHome() {
+        val raw = """
+            {"schema":4,"widgets":[
+              {"instanceId":"home-next","typeId":"next_action","placement":"HOME","order":0},
+              {"instanceId":"home-today","typeId":"today_glance","placement":"HOME","order":1},
+              {"instanceId":"dev-pipeline","typeId":"pipeline","placement":"DEVELOPER","order":0},
+              {"instanceId":"dev-cluster","typeId":"cluster","placement":"DEVELOPER","order":1},
+              {"instanceId":"dev-okx","typeId":"okx_account","placement":"DEVELOPER","order":2,"settings":{"accountUrl":"http://example/okx"}}
+            ],"favorites":[],"sawFavoritesPrompt":false}
+        """.trimIndent()
+        val layout = LauncherLayoutStore.parse(raw)
+        assertEquals(LauncherLayoutStore.SCHEMA, layout.schema)
+        assertEquals(
+            listOf(WidgetRegistry.NEXT_ACTION, WidgetRegistry.TODAY, WidgetRegistry.OKX_ACCOUNT),
+            layout.homeWidgets().map { it.typeId },
+        )
+        assertEquals("dev-okx", layout.homeWidgets().single { it.typeId == WidgetRegistry.OKX_ACCOUNT }.instanceId)
+        assertEquals(
+            "http://example/okx",
+            layout.homeWidgets().single { it.typeId == WidgetRegistry.OKX_ACCOUNT }.settings.optString("accountUrl"),
+        )
+        assertEquals(
+            listOf(WidgetRegistry.PIPELINE, WidgetRegistry.CLUSTER),
             layout.developerWidgets().map { it.typeId },
         )
     }
@@ -45,7 +80,7 @@ class LauncherLayoutStoreTest {
     fun unknownSchemaFallsBackToDefault() {
         val layout = LauncherLayoutStore.parse("""{"schema":99,"widgets":[]}""")
         assertEquals(LauncherLayoutStore.SCHEMA, layout.schema)
-        assertEquals(2, layout.homeWidgets().size)
+        assertEquals(3, layout.homeWidgets().size)
     }
 
     @Test
@@ -54,12 +89,13 @@ class LauncherLayoutStoreTest {
             {"schema":1,"sawFavoritesPrompt":true,"favorites":[{"packageName":"com.openai.chatgpt","className":"Main","userSerial":0,"label":"ChatGPT"}],"widgets":[
               {"instanceId":"a","typeId":"next_action","placement":"HOME","order":0},
               {"instanceId":"b","typeId":"today_glance","placement":"HOME","order":1},
-              {"instanceId":"c","typeId":"next_action","placement":"HOME","order":2},
+              {"instanceId":"c","typeId":"okx_account","placement":"HOME","order":2},
+              {"instanceId":"extra","typeId":"next_action","placement":"HOME","order":3},
               {"instanceId":"d","typeId":"server","placement":"DEVELOPER","order":0}
             ]}
         """.trimIndent()
         val layout = LauncherLayoutStore.parse(raw)
-        assertEquals(2, layout.homeWidgets().size)
+        assertEquals(3, layout.homeWidgets().size)
         assertEquals("a", layout.homeWidgets()[0].instanceId)
         assertEquals("ChatGPT", layout.favorites.single().label)
         assertTrue(layout.sawFavoritesPrompt)
@@ -72,7 +108,10 @@ class LauncherLayoutStoreTest {
         val layout = LauncherLayoutStore.parse(
             """{"schema":1,"widgets":[{"instanceId":"x","typeId":"","placement":"HOME","order":0},{"instanceId":"y","typeId":"today_glance","placement":"HOME","order":1}]}""",
         )
-        assertEquals(listOf("today_glance"), layout.homeWidgets().map { it.typeId })
+        assertEquals(
+            listOf(WidgetRegistry.NEXT_ACTION, WidgetRegistry.TODAY, WidgetRegistry.OKX_ACCOUNT),
+            layout.homeWidgets().map { it.typeId },
+        )
     }
 }
 
@@ -140,13 +179,13 @@ class RecentAppsTest {
 
 class WidgetRegistryTest {
     @Test
-    fun homePickerIsTheTwoWidgets() {
+    fun homePickerIncludesOkx() {
         assertEquals(
-            listOf("Next Action", "Today"),
+            listOf("Next Action", "Today", "OKX"),
             WidgetRegistry.picker(WidgetPlacement.HOME).map { it.title },
         )
         assertEquals(
-            listOf("Pipeline", "Cluster", "OKX", "Server"),
+            listOf("Pipeline", "Cluster", "Server"),
             WidgetRegistry.picker(WidgetPlacement.DEVELOPER).map { it.title },
         )
     }

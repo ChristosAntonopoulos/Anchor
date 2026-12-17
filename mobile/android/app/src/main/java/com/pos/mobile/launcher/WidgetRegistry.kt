@@ -24,7 +24,7 @@ object WidgetRegistry {
         WidgetDefinition(CLUSTER, "Cluster", WidgetPlacement.DEVELOPER) { context, instance ->
             K8sStatusProvider(context, instance)
         },
-        WidgetDefinition(OKX_ACCOUNT, "OKX", WidgetPlacement.DEVELOPER) { context, instance ->
+        WidgetDefinition(OKX_ACCOUNT, "OKX", WidgetPlacement.HOME) { context, instance ->
             OkxStatusProvider(context, instance)
         },
         // Legacy sample server slot — still available in Edit Home picker.

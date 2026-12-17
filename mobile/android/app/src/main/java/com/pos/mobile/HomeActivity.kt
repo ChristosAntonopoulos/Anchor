@@ -232,12 +232,12 @@ class HomeActivity : AppCompatActivity() {
 
     private fun buildChrome() {
         val openNow = View.OnClickListener { LauncherIntents.openPersonalAi(this, "pos://os/now") }
-        dateView = LauncherPalette.text(root, 11f, LauncherPalette.faint, true).apply {
-            letterSpacing = 0.2f
+        dateView = LauncherPalette.text(root, 10f, LauncherPalette.faint, true).apply {
+            letterSpacing = 0.18f
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             isClickable = true
             isFocusable = true
-            minHeight = LauncherPalette.dp(root, 32)
+            minHeight = LauncherPalette.dp(root, 24)
             gravity = Gravity.CENTER_VERTICAL
             setOnClickListener(openNow)
         }
@@ -246,7 +246,7 @@ class HomeActivity : AppCompatActivity() {
             format12Hour = "h · mm"
             format24Hour = "HH · mm"
             setTextColor(LauncherPalette.text)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 44f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 36f)
             typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL)
             letterSpacing = 0.08f
             includeFontPadding = false
@@ -254,7 +254,7 @@ class HomeActivity : AppCompatActivity() {
             contentDescription = "Clock. Open Personal AI."
             isClickable = true
             isFocusable = true
-            minHeight = LauncherPalette.dp(root, 48)
+            minHeight = LauncherPalette.dp(root, 40)
             setOnClickListener(openNow)
         }
         val rule = View(this).apply { setBackgroundColor(LauncherPalette.hairline) }
@@ -268,18 +268,18 @@ class HomeActivity : AppCompatActivity() {
                 LauncherPalette.dp(root, 0),
                 0,
                 LauncherPalette.dp(root, 0),
-                LauncherPalette.dp(root, 12),
+                LauncherPalette.dp(root, 4),
             )
             addView(homeWidgets)
             addView(favoritesColumn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = LauncherPalette.dp(root, 6)
+                topMargin = LauncherPalette.dp(root, 4)
             })
         }
         developerColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, LauncherPalette.dp(root, 12))
+            setPadding(0, 0, 0, LauncherPalette.dp(root, 4))
             addView(developerTitle, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = LauncherPalette.dp(root, 12)
+                bottomMargin = LauncherPalette.dp(root, 8)
             })
             addView(developerWidgets)
         }
@@ -293,11 +293,11 @@ class HomeActivity : AppCompatActivity() {
         )
         root.addView(dateView)
         root.addView(clock, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = LauncherPalette.dp(root, 6)
+            topMargin = LauncherPalette.dp(root, 2)
         })
-        root.addView(rule, LinearLayout.LayoutParams(LauncherPalette.dp(root, 40), 1).apply {
-            topMargin = LauncherPalette.dp(root, 16)
-            bottomMargin = LauncherPalette.dp(root, 18)
+        root.addView(rule, LinearLayout.LayoutParams(LauncherPalette.dp(root, 36), 1).apply {
+            topMargin = LauncherPalette.dp(root, 10)
+            bottomMargin = LauncherPalette.dp(root, 10)
         })
         root.addView(pagesPager, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(dock())
@@ -321,10 +321,10 @@ class HomeActivity : AppCompatActivity() {
         tools.addView(quietLink("All apps") { openAllApps(false) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         tools.addView(quietLink("Personal AI") { LauncherIntents.openPersonalAi(this, "pos://os/now") }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         wrap.addView(dockAppsRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = LauncherPalette.dp(root, 8)
+            topMargin = LauncherPalette.dp(root, 4)
         })
         wrap.addView(tools, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = LauncherPalette.dp(root, 2)
+            topMargin = LauncherPalette.dp(root, 0)
         })
         return wrap
     }
@@ -354,8 +354,8 @@ class HomeActivity : AppCompatActivity() {
             isClickable = installed
             isFocusable = installed
             contentDescription = if (installed) "Open Grok" else "Grok isn’t installed"
-            minimumHeight = LauncherPalette.dp(root, 72)
-            setPadding(0, LauncherPalette.dp(root, 8), 0, LauncherPalette.dp(root, 4))
+            minimumHeight = LauncherPalette.dp(root, 56)
+            setPadding(0, LauncherPalette.dp(root, 4), 0, LauncherPalette.dp(root, 2))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             if (installed) {
                 setOnClickListener {
@@ -367,14 +367,14 @@ class HomeActivity : AppCompatActivity() {
         }
         val markColor = if (installed) LauncherPalette.accent else LauncherPalette.faint
         val labelColor = if (installed) LauncherPalette.muted else LauncherPalette.faint
-        col.addView(LauncherPalette.mark(root, InstalledApps.GROK_APP.mark, 28, markColor))
-        col.addView(LauncherPalette.text(root, 11f, labelColor).apply {
+        col.addView(LauncherPalette.mark(root, InstalledApps.GROK_APP.mark, 24, markColor))
+        col.addView(LauncherPalette.text(root, 10f, labelColor).apply {
             text = if (installed) "Grok" else "Grok · off"
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = LauncherPalette.dp(root, 6)
+            topMargin = LauncherPalette.dp(root, 4)
         })
         return col
     }
@@ -386,31 +386,31 @@ class HomeActivity : AppCompatActivity() {
             isClickable = true
             isFocusable = true
             contentDescription = "Open ${target.label}"
-            minimumHeight = LauncherPalette.dp(root, 72)
-            setPadding(0, LauncherPalette.dp(root, 8), 0, LauncherPalette.dp(root, 4))
+            minimumHeight = LauncherPalette.dp(root, 56)
+            setPadding(0, LauncherPalette.dp(root, 4), 0, LauncherPalette.dp(root, 2))
             setOnClickListener {
                 if (!InstalledApps.openDock(this@HomeActivity, target)) {
                     Toast.makeText(this@HomeActivity, "${target.label} isn’t installed", Toast.LENGTH_SHORT).show()
                 }
             }
         }
-        col.addView(LauncherPalette.mark(root, target.mark, 26))
-        col.addView(LauncherPalette.text(root, 11f, LauncherPalette.faint).apply {
+        col.addView(LauncherPalette.mark(root, target.mark, 22))
+        col.addView(LauncherPalette.text(root, 10f, LauncherPalette.faint).apply {
             text = target.label
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = LauncherPalette.dp(root, 6)
+            topMargin = LauncherPalette.dp(root, 4)
         })
         return col
     }
 
     private fun quietLink(label: String, onClick: () -> Unit): TextView {
-        return LauncherPalette.text(root, 13f, LauncherPalette.muted, true).apply {
+        return LauncherPalette.text(root, 12f, LauncherPalette.muted, true).apply {
             text = label
             gravity = Gravity.CENTER
-            minHeight = LauncherPalette.dp(root, 44)
+            minHeight = LauncherPalette.dp(root, 36)
             isClickable = true
             isFocusable = true
             contentDescription = label
@@ -421,7 +421,7 @@ class HomeActivity : AppCompatActivity() {
     private fun homeHandle(): View {
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            minimumHeight = LauncherPalette.dp(root, 28)
+            minimumHeight = LauncherPalette.dp(root, 22)
             isClickable = true
             isFocusable = true
             contentDescription = "Open apps"
@@ -446,7 +446,7 @@ class HomeActivity : AppCompatActivity() {
     private fun bindFavorites() {
         favoritesColumn.removeAllViews()
         val heading = LauncherPalette.eyebrow(root, "Favorites")
-        heading.minHeight = LauncherPalette.dp(root, 28)
+        heading.minHeight = LauncherPalette.dp(root, 22)
         heading.gravity = Gravity.CENTER_VERTICAL
         heading.isClickable = true
         heading.isFocusable = true
@@ -457,19 +457,26 @@ class HomeActivity : AppCompatActivity() {
             InstalledApps.resolve(this, favorite)
         }.take(5)
         if (favorites.isEmpty()) {
-            val empty = LauncherPalette.text(root, 15f, LauncherPalette.muted)
+            val empty = LauncherPalette.text(root, 13f, LauncherPalette.muted)
             empty.text = "Tap to pin up to five apps"
-            empty.minHeight = LauncherPalette.dp(root, 44)
+            empty.minHeight = LauncherPalette.dp(root, 32)
             empty.gravity = Gravity.CENTER_VERTICAL
             empty.setOnClickListener { openAllApps(true) }
             favoritesColumn.addView(empty)
             return
         }
+        // Dense single row so Home stays on one phone screen with three widgets.
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         favorites.forEach { app ->
-            val name = LauncherPalette.text(root, 16f, LauncherPalette.text).apply {
+            val name = LauncherPalette.text(root, 12f, LauncherPalette.text).apply {
                 text = app.label
-                minHeight = LauncherPalette.dp(root, 44)
-                gravity = Gravity.CENTER_VERTICAL
+                minHeight = LauncherPalette.dp(root, 32)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 isClickable = true
                 isFocusable = true
                 contentDescription = "Open ${app.label}"
@@ -483,8 +490,9 @@ class HomeActivity : AppCompatActivity() {
                     true
                 }
             }
-            favoritesColumn.addView(name)
+            row.addView(name, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
+        favoritesColumn.addView(row)
     }
 
     private fun bindDate() {

@@ -28,7 +28,7 @@ class WidgetHost(
             providers[instance.instanceId] = provider
             val card = WidgetCard(context)
             addView(card, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = LauncherPalette.dp(this@WidgetHost, 10)
+                bottomMargin = LauncherPalette.dp(this@WidgetHost, 6)
             })
             val unsub = provider.observe {
                 card.render(provider) { action ->
@@ -61,33 +61,34 @@ private class WidgetCard(context: Context) : LinearLayout(context) {
         gravity = Gravity.CENTER_VERTICAL
     }
     private val title = LauncherPalette.eyebrow(this, "")
-    private val action = LauncherPalette.text(this, 13f, LauncherPalette.muted, true)
-    private val body = LauncherPalette.text(this, 20f, LauncherPalette.text, true)
-    private val status = LauncherPalette.text(this, 13f, LauncherPalette.muted)
+    private val action = LauncherPalette.text(this, 12f, LauncherPalette.muted, true)
+    private val body = LauncherPalette.text(this, 17f, LauncherPalette.text, true)
+    private val status = LauncherPalette.text(this, 11f, LauncherPalette.muted)
     private val rows = LinearLayout(context).apply { orientation = HORIZONTAL }
 
     init {
         orientation = VERTICAL
         background = LauncherPalette.card()
-        val pad = LauncherPalette.dp(this, 16)
-        setPadding(pad, pad, pad, pad)
+        val padH = LauncherPalette.dp(this, 12)
+        val padV = LauncherPalette.dp(this, 10)
+        setPadding(padH, padV, padH, padV)
         header.addView(title, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        action.minHeight = LauncherPalette.dp(this, 44)
+        action.minHeight = LauncherPalette.dp(this, 32)
         action.gravity = Gravity.CENTER_VERTICAL or Gravity.END
         action.isClickable = true
         action.isFocusable = true
         header.addView(action, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(header)
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = LauncherPalette.dp(this@WidgetCard, 8)
+            topMargin = LauncherPalette.dp(this@WidgetCard, 4)
         })
         addView(rows, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = LauncherPalette.dp(this@WidgetCard, 6)
+            topMargin = LauncherPalette.dp(this@WidgetCard, 4)
         })
         addView(status, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = LauncherPalette.dp(this@WidgetCard, 8)
+            topMargin = LauncherPalette.dp(this@WidgetCard, 4)
         })
-        body.setLineSpacing(4f, 1.04f)
+        body.setLineSpacing(2f, 1.02f)
         isClickable = true
         isFocusable = true
     }
@@ -166,30 +167,30 @@ private class WidgetCard(context: Context) : LinearLayout(context) {
             if (index > 0) {
                 val rule = View(context).apply { setBackgroundColor(LauncherPalette.hairline) }
                 rows.addView(rule, LayoutParams(LauncherPalette.dp(this, 1), LayoutParams.MATCH_PARENT).apply {
-                    marginStart = LauncherPalette.dp(this@WidgetCard, 12)
-                    marginEnd = LauncherPalette.dp(this@WidgetCard, 12)
-                    topMargin = LauncherPalette.dp(this@WidgetCard, 4)
-                    bottomMargin = LauncherPalette.dp(this@WidgetCard, 4)
+                    marginStart = LauncherPalette.dp(this@WidgetCard, 8)
+                    marginEnd = LauncherPalette.dp(this@WidgetCard, 8)
+                    topMargin = LauncherPalette.dp(this@WidgetCard, 2)
+                    bottomMargin = LauncherPalette.dp(this@WidgetCard, 2)
                 })
             }
             val cell = LinearLayout(context).apply {
                 orientation = VERTICAL
                 isClickable = item.action != null
                 isFocusable = item.action != null
-                minimumHeight = LauncherPalette.dp(this@WidgetCard, 56)
+                minimumHeight = LauncherPalette.dp(this@WidgetCard, 40)
                 contentDescription = listOf(item.label, item.value, item.meta).filter { it.isNotBlank() }.joinToString(" ")
                 item.action?.let { next -> setOnClickListener { onAction(next) } }
             }
             cell.addView(LauncherPalette.eyebrow(this, item.label))
-            cell.addView(LauncherPalette.text(this, 17f, LauncherPalette.text, true).apply {
+            cell.addView(LauncherPalette.text(this, 15f, LauncherPalette.text, true).apply {
                 text = item.value
-                maxLines = 2
+                maxLines = 1
             }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = LauncherPalette.dp(this@WidgetCard, 6)
+                topMargin = LauncherPalette.dp(this@WidgetCard, 3)
             })
             if (item.meta.isNotBlank()) {
-                cell.addView(LauncherPalette.text(this, 12f, LauncherPalette.muted).apply { text = item.meta }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = LauncherPalette.dp(this@WidgetCard, 3)
+                cell.addView(LauncherPalette.text(this, 11f, LauncherPalette.muted).apply { text = item.meta }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = LauncherPalette.dp(this@WidgetCard, 2)
                 })
             }
             rows.addView(cell, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
