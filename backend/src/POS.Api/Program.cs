@@ -93,6 +93,7 @@ builder.Services.AddScoped<DietService>();
 builder.Services.AddScoped<DayStartPlanService>();
 builder.Services.AddScoped<MoneyService>();
 builder.Services.AddScoped<DeadlineService>();
+builder.Services.AddScoped<POS.Application.Services.Notes.NoteService>();
 builder.Services.AddScoped<WeeklyReviewService>();
 builder.Services.AddScoped<MealProfileService>();
 builder.Services.AddScoped<InventoryService>();

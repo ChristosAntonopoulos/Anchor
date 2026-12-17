@@ -11,6 +11,7 @@ using POS.Core.Entities.BetterToday;
 using POS.Core.Entities.CBT;
 using POS.Core.Entities.Deadlines;
 using POS.Core.Entities.Diet;
+using POS.Core.Entities.Notes;
 using POS.Core.Entities.Discipline;
 using POS.Core.Entities.Meals;
 using POS.Core.Entities.Money;
@@ -154,6 +155,10 @@ public static class MongoDbConfiguration
         services.AddScoped<IRepository<Deadline>>(sp =>
             new MongoRepository<Deadline>(database.GetCollection<Deadline>("deadlines")));
 
+        // Notes
+        services.AddScoped<IRepository<Note>>(sp =>
+            new MongoRepository<Note>(database.GetCollection<Note>("notes")));
+
         // Weekly Review
         services.AddScoped<IRepository<WeeklyReview>>(sp =>
             new MongoRepository<WeeklyReview>(database.GetCollection<WeeklyReview>("weeklyReviews")));
@@ -272,6 +277,18 @@ public static class MongoDbConfiguration
         deadlinesCollection.Indexes.CreateOne(
             new CreateIndexModel<POS.Core.Entities.Deadlines.Deadline>(
                 Builders<POS.Core.Entities.Deadlines.Deadline>.IndexKeys.Ascending(x => x.UserId).Ascending(x => x.DueDate)));
+
+        // Notes indexes — list by date / source / linked task
+        var notesCollection = database.GetCollection<Note>("notes");
+        notesCollection.Indexes.CreateOne(
+            new CreateIndexModel<Note>(
+                Builders<Note>.IndexKeys.Ascending(x => x.UserId).Descending(x => x.LocalDate)));
+        notesCollection.Indexes.CreateOne(
+            new CreateIndexModel<Note>(
+                Builders<Note>.IndexKeys.Ascending(x => x.UserId).Ascending(x => x.Source).Descending(x => x.LocalDate)));
+        notesCollection.Indexes.CreateOne(
+            new CreateIndexModel<Note>(
+                Builders<Note>.IndexKeys.Ascending(x => x.UserId).Ascending(x => x.LinkedTaskId)));
 
         // IncomeEntries indexes - compound index on UserId and Date (descending for recent first)
         var incomeEntriesCollection = database.GetCollection<POS.Core.Entities.Money.IncomeEntry>("incomeEntries");

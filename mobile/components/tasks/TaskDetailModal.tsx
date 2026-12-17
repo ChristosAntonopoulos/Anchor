@@ -1,11 +1,14 @@
 import { View, Text, StyleSheet, Modal, ScrollView, TouchableOpacity, TextInput, Platform } from 'react-native';
 import { useState, useEffect } from 'react';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppIcon } from '../icons/AppIcon';
 import { colors, spacing, typography, borderRadius, shadows, gradients } from '../../constants/designTokens';
 import { useCategoryStore } from '../../store/useCategoryStore';
 import type { Task, Subtask, Location, RecurrencePattern, CategoryName } from '../../types';
+import type { Note } from '../../types/notes';
+import { listNotes } from '../../services/notesApi';
 import { SubtaskList } from './SubtaskList';
 import { LocationPicker } from './LocationPicker';
 import { RecurrencePicker } from './RecurrencePicker';
@@ -22,6 +25,7 @@ interface TaskDetailModalProps {
 }
 
 export function TaskDetailModal({ task, visible, onClose, onSave, onDemote, onHelpStart, onAcceptSuggestion, onStartSession }: TaskDetailModalProps) {
+  const router = useRouter();
   const { categories, fetchCategories, getCategoryColor } = useCategoryStore();
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<CategoryName>('work');
@@ -38,6 +42,7 @@ export function TaskDetailModal({ task, visible, onClose, onSave, onDemote, onHe
   const [planning, setPlanning] = useState(false);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [showRecurrencePicker, setShowRecurrencePicker] = useState(false);
+  const [linkedNotes, setLinkedNotes] = useState<Note[]>([]);
 
   useEffect(() => {
     if (categories.length === 0) {
@@ -60,6 +65,24 @@ export function TaskDetailModal({ task, visible, onClose, onSave, onDemote, onHe
       setEstimatedMinutes(task.estimatedMinutes);
     }
   }, [task]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!visible || !task?.id) {
+      setLinkedNotes([]);
+      return;
+    }
+    void listNotes({ linkedTaskId: task.id })
+      .then((items) => {
+        if (!cancelled) setLinkedNotes(items);
+      })
+      .catch(() => {
+        if (!cancelled) setLinkedNotes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, task?.id]);
 
   const handleSave = async () => {
     if (!task || !title.trim()) return;
@@ -348,6 +371,36 @@ export function TaskDetailModal({ task, visible, onClose, onSave, onDemote, onHe
               />
             </View>
 
+            {/* Linked Notes store */}
+            {linkedNotes.length > 0 ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>Linked notes</Text>
+                {linkedNotes.map((linked) => (
+                  <TouchableOpacity
+                    key={linked.id}
+                    style={styles.linkedNoteRow}
+                    onPress={() => {
+                      onClose();
+                      router.push(`/more/notes/${linked.id}` as any);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open linked note"
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.linkedNoteMeta}>
+                        {linked.localDate}
+                        {linked.source === 'nightly-ritual' ? ' · Night' : ''}
+                      </Text>
+                      <Text style={styles.linkedNotePreview} numberOfLines={2}>
+                        {linked.text.trim()}
+                      </Text>
+                    </View>
+                    <AppIcon name="chevron-forward" size={16} color={colors.textMuted} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
+
             {/* Notes */}
             <View style={styles.section}>
               <Text style={styles.sectionLabel}>Notes</Text>
@@ -609,6 +662,25 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.caption,
     color: colors.category.work,
     fontWeight: typography.fontWeight.semibold,
+  },
+  linkedNoteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderRadius: borderRadius.medium,
+    padding: spacing.m,
+    marginBottom: spacing.s,
+    gap: spacing.s,
+  },
+  linkedNoteMeta: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.caption,
+    marginBottom: 4,
+  },
+  linkedNotePreview: {
+    color: colors.textPrimary,
+    fontSize: typography.fontSize.body,
+    lineHeight: 20,
   },
   notesInput: {
     fontSize: typography.fontSize.body,

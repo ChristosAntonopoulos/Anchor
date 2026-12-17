@@ -13,6 +13,7 @@ using POS.Core.Entities.Meals;
 using POS.Core.Entities.Morning;
 using POS.Core.Entities.Motivation;
 using POS.Core.Entities.Night;
+using POS.Core.Entities.Notes;
 using POS.Core.Entities.Money;
 using POS.Core.Entities.Notifications;
 using POS.Core.Entities.PhoneLock;
@@ -162,6 +163,9 @@ public class MongoDbContext
 
     public IMongoCollection<MotivationClip> MotivationClips =>
         _database.GetCollection<MotivationClip>("motivationClips");
+
+    public IMongoCollection<Note> Notes =>
+        _database.GetCollection<Note>("notes");
 
     // Meals collections
     public IMongoCollection<FoodProfile> FoodProfiles =>
