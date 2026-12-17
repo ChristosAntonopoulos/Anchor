@@ -43,7 +43,7 @@ internal sealed class HomeLayerWindow : Window
     public IntPtr AttachedHost => _host;
     public bool IsBottomMode => _bottomMode;
     public IntPtr DefView => _defView;
-    public PinDockControl Dock => _dock;
+    public PinDockControl PinDock => _dock;
     public event Action? ExitHomeRequested;
 
     public HomeLayerWindow(
@@ -78,7 +78,7 @@ internal sealed class HomeLayerWindow : Window
         _statusBanner.Visibility = Visibility.Collapsed;
 
         var content = new DockPanel();
-        DockPanel.SetDock(_dock, Dock.Bottom);
+        DockPanel.SetDock(_dock, System.Windows.Controls.Dock.Bottom);
         content.Children.Add(_dock);
 
         var scroll = new ScrollViewer
