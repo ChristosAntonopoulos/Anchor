@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -20,21 +21,38 @@ internal sealed class ApiClient
 
     public async Task<JsonElement?> GetAsync(string path, CancellationToken ct = default)
     {
+        var (status, body, _) = await GetRawAsync(path, ifNoneMatch: null, ct).ConfigureAwait(false);
+        return status is >= 200 and < 300 ? body : null;
+    }
+
+    public async Task<(int Status, JsonElement? Body, string? ETag)> GetRawAsync(
+        string path,
+        string? ifNoneMatch,
+        CancellationToken ct = default)
+    {
         try
         {
             using var req = CreateRequest(HttpMethod.Get, path);
-            using var res = await _http.SendAsync(req, ct);
-            LastOnline = res.IsSuccessStatusCode || (int)res.StatusCode is >= 400 and < 500;
-            if (!res.IsSuccessStatusCode) return null;
-            await using var stream = await res.Content.ReadAsStreamAsync(ct);
-            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
-            return ExtractData(doc.RootElement);
+            if (!string.IsNullOrWhiteSpace(ifNoneMatch))
+                req.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            LastOnline = res.IsSuccessStatusCode
+                || (int)res.StatusCode is >= 400 and < 500
+                || (int)res.StatusCode == 304;
+            var etag = res.Headers.ETag?.Tag;
+            if ((int)res.StatusCode == 304)
+                return (304, null, etag);
+            if (!res.IsSuccessStatusCode)
+                return ((int)res.StatusCode, null, etag);
+            await using var stream = await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+            return ((int)res.StatusCode, ExtractData(doc.RootElement), etag);
         }
         catch (Exception ex)
         {
             LastOnline = false;
             AppLog.Error($"GET {path} failed", ex);
-            return null;
+            return (0, null, null);
         }
     }
 
@@ -44,17 +62,41 @@ internal sealed class ApiClient
         {
             using var req = CreateRequest(HttpMethod.Post, path);
             req.Content = new StringContent(JsonSerializer.Serialize(body, JsonOpts), Encoding.UTF8, "application/json");
-            using var res = await _http.SendAsync(req, ct);
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
             LastOnline = res.IsSuccessStatusCode || (int)res.StatusCode is >= 400 and < 500;
             if (!res.IsSuccessStatusCode) return null;
-            await using var stream = await res.Content.ReadAsStreamAsync(ct);
-            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+            await using var stream = await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
             return ExtractData(doc.RootElement);
         }
         catch (Exception ex)
         {
             LastOnline = false;
             AppLog.Error($"POST {path} failed", ex);
+            return null;
+        }
+    }
+
+    public async Task<JsonElement?> PutAsync(string path, object body, CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = CreateRequest(HttpMethod.Put, path);
+            req.Content = new StringContent(
+                body is JsonElement el ? el.GetRawText() : JsonSerializer.Serialize(body, JsonOpts),
+                Encoding.UTF8,
+                "application/json");
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            LastOnline = res.IsSuccessStatusCode || (int)res.StatusCode is >= 400 and < 500;
+            if (!res.IsSuccessStatusCode) return null;
+            await using var stream = await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+            return ExtractData(doc.RootElement);
+        }
+        catch (Exception ex)
+        {
+            LastOnline = false;
+            AppLog.Error($"PUT {path} failed", ex);
             return null;
         }
     }

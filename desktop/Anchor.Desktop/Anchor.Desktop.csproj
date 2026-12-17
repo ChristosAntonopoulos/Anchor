@@ -5,16 +5,18 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
     <ApplicationIcon />
     <AssemblyName>Anchor.Desktop</AssemblyName>
     <RootNamespace>Anchor.Desktop</RootNamespace>
-    <Version>1.0.1498</Version>
-    <InformationalVersion>1.0.1498</InformationalVersion>
-    <PublishSingleFile>true</PublishSingleFile>
+    <Version>1.0.1504</Version>
+    <InformationalVersion>1.0.1504</InformationalVersion>
+    <!-- Folder publish: lower idle RAM than compressed single-file (spec §1). -->
+    <PublishSingleFile>false</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
   <PropertyGroup>

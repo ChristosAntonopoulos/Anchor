@@ -1,4 +1,5 @@
 using System.Threading;
+using System.Windows;
 using Anchor.Desktop;
 
 internal static class Program
@@ -11,17 +12,18 @@ internal static class Program
         using var mutex = new Mutex(true, MutexName, out var created);
         if (!created)
         {
-            MessageBox.Show(
+            System.Windows.Forms.MessageBox.Show(
                 "Anchor Desktop is already running (tray).",
                 "Anchor Desktop",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+                System.Windows.Forms.MessageBoxButtons.OK,
+                System.Windows.Forms.MessageBoxIcon.Information);
             return;
         }
 
         // CatchException + log-only handlers: never show the WinForms crash dialog.
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-        Application.ThreadException += (_, e) =>
+        System.Windows.Forms.Application.SetUnhandledExceptionMode(
+            System.Windows.Forms.UnhandledExceptionMode.CatchException);
+        System.Windows.Forms.Application.ThreadException += (_, e) =>
         {
             AppLog.Error("Application.ThreadException", e.Exception);
             // Intentionally no MessageBox — stay in tray and keep polling.
@@ -38,17 +40,32 @@ internal static class Program
             e.SetObserved();
         };
 
-        ApplicationConfiguration.Initialize();
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
+        // WPF dispatcher + WinForms tray coexist in one process.
+        var wpfApp = new System.Windows.Application
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown
+        };
+        wpfApp.DispatcherUnhandledException += (_, e) =>
+        {
+            AppLog.Error("DispatcherUnhandledException", e.Exception);
+            e.Handled = true;
+        };
+
+        System.Windows.Forms.Application.EnableVisualStyles();
+        System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
         try
         {
-            Application.Run(new TrayAppContext());
+            System.Windows.Forms.Application.Run(new TrayAppContext());
         }
         catch (Exception ex)
         {
             AppLog.Error("Application.Run fatal", ex);
             // No crash dialog — process exits quietly after logging.
+        }
+        finally
+        {
+            try { wpfApp.Shutdown(); }
+            catch { /* ignore */ }
         }
     }
 }

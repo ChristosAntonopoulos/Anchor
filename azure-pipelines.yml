@@ -609,8 +609,8 @@ stages:
           -c Release \
           -r win-x64 \
           --self-contained true \
-          -p:PublishSingleFile=true \
-          -p:IncludeNativeLibrariesForSelfExtract=true \
+          -p:PublishSingleFile=false \
+          -p:PublishReadyToRun=true \
           -p:EnableWindowsTargeting=true \
           -p:Version="${VERSION_NAME}" \
           -p:InformationalVersion="${VERSION_NAME}" \
