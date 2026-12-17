@@ -44,6 +44,8 @@ internal sealed class ShellWindow : Window
         ApplyNormalChrome();
         Background = new SolidColorBrush(Color.FromRgb(0x0B, 0x0F, 0x14));
         ShowInTaskbar = true;
+        if (AppIcon.Wpf != null)
+            Icon = AppIcon.Wpf;
 
         var titleBar = new DockPanel { Height = 36, LastChildFill = true };
         var closeBtn = new Button

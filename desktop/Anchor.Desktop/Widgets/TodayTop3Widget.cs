@@ -23,16 +23,25 @@ internal sealed class TodayTop3Widget : IWidget
     {
         _ctx = context;
         var root = new DockPanel { Margin = new Thickness(16) };
-        var title = new TextBlock
+        var titleRow = new StackPanel
         {
-            Text = "Today",
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        var cal = UiGlyphs.Icon(UiGlyphs.Calendar, 14, new SolidColorBrush(Color.FromRgb(0x8B, 0x98, 0xA8)));
+        if (!UiGlyphs.HasGlyphFont())
+            cal.Text = "▣";
+        titleRow.Children.Add(cal);
+        titleRow.Children.Add(new TextBlock
+        {
+            Text = "  Today",
             FontSize = 14,
             FontWeight = FontWeights.SemiBold,
             Foreground = new SolidColorBrush(Color.FromRgb(0x8B, 0x98, 0xA8)),
-            Margin = new Thickness(0, 0, 0, 12)
-        };
-        DockPanel.SetDock(title, Dock.Top);
-        root.Children.Add(title);
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        DockPanel.SetDock(titleRow, Dock.Top);
+        root.Children.Add(titleRow);
 
         _status = new TextBlock
         {
@@ -62,7 +71,17 @@ internal sealed class TodayTop3Widget : IWidget
             if (status != null)
             {
                 status.Visibility = offline ? Visibility.Visible : Visibility.Collapsed;
-                status.Text = offline ? "offline" : string.Empty;
+                if (offline)
+                {
+                    status.FontFamily = UiGlyphs.HasGlyphFont()
+                        ? new FontFamily($"Segoe UI, {UiGlyphs.FontFluent}, {UiGlyphs.FontMdl2}")
+                        : status.FontFamily;
+                    status.Text = UiGlyphs.Label(UiGlyphs.CloudOffline, "offline", "!");
+                }
+                else
+                {
+                    status.Text = string.Empty;
+                }
             }
 
             if (data == null)
@@ -86,15 +105,15 @@ internal sealed class TodayTop3Widget : IWidget
             foreach (var item in items.OrderBy(i => i.Rank).Take(3))
             {
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-                var mark = new TextBlock
-                {
-                    Text = item.Done ? "✓" : "○",
-                    Width = 22,
-                    FontSize = 16,
-                    Foreground = new SolidColorBrush(item.Done
+                var mark = UiGlyphs.Icon(
+                    item.Done ? UiGlyphs.CheckMark : UiGlyphs.CircleRing,
+                    16,
+                    new SolidColorBrush(item.Done
                         ? Color.FromRgb(0x6B, 0xCB, 0x8B)
-                        : Color.FromRgb(0x8B, 0x98, 0xA8))
-                };
+                        : Color.FromRgb(0x8B, 0x98, 0xA8)));
+                mark.Width = 22;
+                if (!UiGlyphs.HasGlyphFont())
+                    mark.Text = item.Done ? "✓" : "○";
                 var title = new TextBlock
                 {
                     Text = item.Title,

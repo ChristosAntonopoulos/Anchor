@@ -11,6 +11,8 @@ internal static class NativeMethods
 
     public const int GWL_STYLE = -16;
     public const int GWL_EXSTYLE = -20;
+    /// <summary>For top-level windows: owner HWND. Do not confuse with SetParent/WS_CHILD.</summary>
+    public const int GWLP_HWNDPARENT = -8;
 
     public const int WS_CHILD = 0x40000000;
     public const int WS_POPUP = unchecked((int)0x80000000);
@@ -209,11 +211,83 @@ internal static class NativeMethods
     public const int TokenElevation = 20;
     public const uint SHGFI_ICON = 0x000000100;
     public const uint SHGFI_LARGEICON = 0x000000000;
+    public const uint SHGFI_SMALLICON = 0x000000001;
+    public const uint SIIGBF_RESIZETOFIT = 0x00;
+    public const uint SIIGBF_BIGGERSIZEOK = 0x01;
+    public const uint SIIGBF_ICONONLY = 0x10;
 
     public static readonly IntPtr HWND_TOPMOST = new(-1);
     public static readonly IntPtr HWND_NOTOPMOST = new(-2);
     public static readonly IntPtr HWND_TOP = new(0);
     public static readonly IntPtr HWND_BOTTOM = new(1);
+
+    [DllImport("ntdll.dll")]
+    public static extern int RtlGetVersion(ref OSVERSIONINFOEX versionInfo);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    public static extern int SHCreateItemFromParsingName(
+        string pszPath,
+        IntPtr pbc,
+        ref Guid riid,
+        out IntPtr ppv);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    public static extern uint ExtractIconEx(string lpszFile, int nIconIndex, IntPtr[]? phiconLarge, IntPtr[]? phiconSmall, uint nIcons);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct OSVERSIONINFOEX
+    {
+        public int dwOSVersionInfoSize;
+        public int dwMajorVersion;
+        public int dwMinorVersion;
+        public int dwBuildNumber;
+        public int dwPlatformId;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string szCSDVersion;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SIZE
+    {
+        public int cx;
+        public int cy;
+        public SIZE(int w, int h) { cx = w; cy = h; }
+    }
+
+    /// <summary>IShellItemImageFactory — high-res solid icons for pins.</summary>
+    [ComImport]
+    [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IShellItemImageFactory
+    {
+        void GetImage(SIZE size, uint flags, out IntPtr phbm);
+    }
+
+    public static string GetOsBuildString()
+    {
+        try
+        {
+            var info = new OSVERSIONINFOEX
+            {
+                dwOSVersionInfoSize = Marshal.SizeOf<OSVERSIONINFOEX>()
+            };
+            if (RtlGetVersion(ref info) == 0)
+                return $"{info.dwMajorVersion}.{info.dwMinorVersion}.{info.dwBuildNumber}";
+        }
+        catch
+        {
+            /* ignore */
+        }
+
+        try
+        {
+            return Environment.OSVersion.Version.ToString();
+        }
+        catch
+        {
+            return "unknown";
+        }
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT

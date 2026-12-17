@@ -38,6 +38,9 @@ internal sealed class OverlayForm : Form
         MinimizeBox = false;
         KeyPreview = true;
         Text = "Anchor — Locked";
+        // Icon only — do not alter lock/TopMost/failsafe behaviour.
+        try { Icon = AppIcon.WinForms; }
+        catch { /* ignore */ }
 
         _reason.AutoSize = false;
         _reason.TextAlign = ContentAlignment.MiddleCenter;
