@@ -40,7 +40,12 @@ function sanitizeSteps(
           ? Math.floor(s.seconds)
           : fb?.seconds ?? 60;
       const command = typeof s.command === 'string' ? s.command : fb?.command ?? '';
-      return { id, title, seconds, command };
+      const type = typeof s.type === 'string' ? s.type.trim() : fb?.type ?? '';
+      const count =
+        typeof s.count === 'number' && Number.isFinite(s.count) && s.count > 0
+          ? Math.floor(s.count)
+          : fb?.count;
+      return { id, title, seconds, command, ...(type ? { type } : {}), ...(count ? { count } : {}) };
     });
 }
 
@@ -100,4 +105,22 @@ export function getRuntimeStepOrder(key: ModeKey): string[] {
 export function getRuntimeShorterStepOrder(key: ModeKey): string[] {
   const steps = Array.isArray(runtime[key].shorterSteps) ? runtime[key].shorterSteps : [];
   return steps.filter((s) => s && typeof s.id === 'string').map((s) => s.id);
+}
+
+/** Clip count for a motivation_video step (default 1). */
+export function getRuntimeStepClipCount(key: ModeKey, stepId: string): number {
+  const steps = Array.isArray(runtime[key].steps) ? runtime[key].steps : [];
+  const step = steps.find((s) => s.id === stepId);
+  if (step && typeof step.count === 'number' && step.count > 0) return Math.floor(step.count);
+  const shorter = Array.isArray(runtime[key].shorterSteps) ? runtime[key].shorterSteps : [];
+  const short = shorter.find((s) => s.id === stepId);
+  if (short && typeof short.count === 'number' && short.count > 0) return Math.floor(short.count);
+  return 1;
+}
+
+export function isMotivationVideoStep(stepId: string, key: ModeKey = 'morning'): boolean {
+  if (stepId === 'motivation_video') return true;
+  const steps = [...(runtime[key].steps ?? []), ...(runtime[key].shorterSteps ?? [])];
+  const step = steps.find((s) => s.id === stepId);
+  return (step?.type ?? '').toLowerCase() === 'motivation_video';
 }

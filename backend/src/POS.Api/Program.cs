@@ -162,6 +162,7 @@ builder.Services.AddHttpClient<ILanguageModelClient, OpenAiCompatibleClient>();
 builder.Services.AddScoped<ExecutionService>();
 builder.Services.AddScoped<POS.Application.Services.Morning.MorningModeService>();
 builder.Services.AddScoped<POS.Application.Services.Night.NightModeService>();
+builder.Services.AddScoped<POS.Application.Services.Motivation.MotivationClipService>();
 builder.Services.AddSingleton<POS.Api.Services.AppReleaseService>();
 builder.Services.AddSingleton<POS.Api.Services.DesktopReleaseService>();
 builder.Services.Configure<POS.Application.Configuration.DesktopDeviceOptions>(options =>

@@ -30,6 +30,8 @@ interface MorningModeState {
   lastActivatedFromUnlock: boolean;
   hydrate: () => Promise<{ activatedFromUnlock: boolean; takeover: boolean }>;
   dispatch: (event: MorningEvent, now?: Date) => MorningSession;
+  /** Settings → Test routines: full morning flow, no real completion logs. */
+  startTestRun: () => Promise<void>;
   prepareFirstTask: () => Promise<void>;
   askHelp: (text?: string) => Promise<void>;
 }
@@ -48,6 +50,8 @@ function parseSession(raw: string | null, now: Date): MorningSession | null {
 let lastBackendSync = 0;
 
 async function persist(session: MorningSession, syncBackend: boolean): Promise<void> {
+  // Test runs must not overwrite today's real session or habit/day logs.
+  if (session.testRun) return;
   await saveNativeSessionJson(JSON.stringify(session));
   const now = Date.now();
   if (!syncBackend && now - lastBackendSync < 15_000) return;
@@ -131,6 +135,22 @@ export const useMorningModeStore = create<MorningModeState>((set, get) => ({
     set({ session });
     void persist(session, event.type !== 'tick');
     return session;
+  },
+
+  startTestRun: async () => {
+    await bootstrapRoutines();
+    try {
+      const remote = await apiClient.getMorningSession(
+        undefined,
+        Intl.DateTimeFormat().resolvedOptions().timeZone
+      );
+      if (remote?.routine) applyRoutineAndTrigger(remote.routine);
+    } catch {
+      // offline: catalog / last runtime
+    }
+    const now = new Date();
+    const session = reduceMorning(emptyWaiting(now), { type: 'testBegin' }, now);
+    set({ session, hydrated: true, lastActivatedFromUnlock: false });
   },
 
   prepareFirstTask: async () => {

@@ -43,7 +43,7 @@ export type MorningStatus =
   | 'COMPLETED'
   | 'ENDED_EARLY';
 
-export type MorningStepId = 'water' | 'move' | 'brush' | 'settle' | 'task';
+export type MorningStepId = 'water' | 'move' | 'brush' | 'settle' | 'task' | 'motivation_video';
 
 export type MorningEvent =
   | { type: 'unlock'; fromUserPresent: boolean }
@@ -69,7 +69,9 @@ export type MorningEvent =
   | { type: 'begin'; shorter: boolean }
   | { type: 'continueAfterWin' }
   | { type: 'finishAfterWin' }
-  | { type: 'setPin'; enabled: boolean };
+  | { type: 'setPin'; enabled: boolean }
+  /** Settings test: force full routine without logging a real day. */
+  | { type: 'testBegin' };
 
 export interface MorningSubstep {
   id: string;
@@ -120,6 +122,8 @@ export interface MorningSession {
   shorter: boolean;
   /** After short-path water: offer Continue vs Done (Done = COMPLETED). */
   winOffer: boolean;
+  /** Settings test run — do not treat completions as real day logs. */
+  testRun?: boolean;
   catalogVersion: string;
   updatedAt: string;
 }
@@ -534,7 +538,24 @@ export function reduceMorning(
     return offerStart(session, now);
   }
 
+  if (event.type === 'testBegin') {
+    const ready = stamp(session, now, {
+      testRun: true,
+      status: 'READY',
+      confirmEnd: false,
+      winOffer: false,
+      helpText: null,
+      endedReason: null,
+      completedSteps: [],
+      skippedSteps: [],
+    });
+    return beginRoutine(ready, now, false);
+  }
+
   if (event.type === 'begin') {
+    if (session.testRun) {
+      return beginRoutine(session, now, event.shorter);
+    }
     if (session.status !== 'READY' && session.status !== 'WAITING_FOR_FIRST_UNLOCK') {
       if (session.status === 'ACTIVE' || session.status === 'PAUSED') return session;
       return session;
@@ -589,7 +610,12 @@ export function reduceMorning(
       patch.chimePlayed = true;
       patch.settleActualSeconds = secondsFor('settle');
     }
-    if (times.step >= planned && session.currentStep !== 'settle' && session.currentStep !== 'task') {
+    if (
+      times.step >= planned &&
+      session.currentStep !== 'settle' &&
+      session.currentStep !== 'task' &&
+      session.currentStep !== 'motivation_video'
+    ) {
       return completeCurrent(stamp(session, now, patch), now);
     }
     return stamp(session, now, patch);

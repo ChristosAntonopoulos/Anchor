@@ -122,6 +122,8 @@ public static class RoutineDtoMapper
             Title = step.Title,
             Seconds = step.Seconds,
             Command = step.Command,
+            Type = string.Empty,
+            Count = 0,
         };
 
     private static bool IsAtOrAfterTrigger(DateTime utcNow, int hour, int minute)

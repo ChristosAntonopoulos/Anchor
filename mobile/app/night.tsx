@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing, typography } from '../constants/designTokens';
 import { NightBreath } from '../components/night/NightBreath';
+import { MotivationPlaylistPlayer } from '../components/motivation/MotivationPlaylistPlayer';
 import { useNightModeStore } from '../store/useNightModeStore';
 import { useTaskStore } from '../store/useTaskStore';
 import {
@@ -26,25 +27,36 @@ import {
   startNightPin,
   stopNightSpeech,
 } from '../services/nightModeNative';
-import { getRuntimeStepSeconds } from '../utils/routineRuntime';
+import { getRuntimeStepClipCount, getRuntimeStepSeconds } from '../utils/routineRuntime';
 
 export default function NightScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ testRun?: string }>();
+  const isTestRun = params.testRun === '1' || params.testRun === 'true';
   const session = useNightModeStore((s) => s.session);
   const dispatch = useNightModeStore((s) => s.dispatch);
   const hydrate = useNightModeStore((s) => s.hydrate);
+  const startTestRun = useNightModeStore((s) => s.startTestRun);
   const prepareTomorrowPlan = useNightModeStore((s) => s.prepareTomorrowPlan);
   const askHelp = useNightModeStore((s) => s.askHelp);
   const fetchTasks = useTaskStore((s) => s.fetchTasks);
   const prepared = useRef(false);
+  const testStarted = useRef(false);
 
   useEffect(() => {
-    void hydrate();
+    if (isTestRun) {
+      if (!testStarted.current) {
+        testStarted.current = true;
+        void startTestRun();
+      }
+    } else {
+      void hydrate();
+    }
     void fetchTasks();
     void enterNightImmersive();
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      const status = useNightModeStore.getState().session.status;
-      if (status === 'NOT_DUE' || status === 'WAITING_FOR_FIRST_UNLOCK') {
+      const current = useNightModeStore.getState().session;
+      if (current.testRun || current.status === 'NOT_DUE' || current.status === 'WAITING_FOR_FIRST_UNLOCK') {
         router.replace('/(tabs)');
         return true;
       }
@@ -56,7 +68,7 @@ export default function NightScreen() {
       stopNightSpeech();
       void exitNightImmersive();
     };
-  }, [dispatch, fetchTasks, hydrate]);
+  }, [dispatch, fetchTasks, hydrate, isTestRun, startTestRun]);
 
   useEffect(() => {
     if (session.status !== 'ACTIVE') return;
@@ -69,9 +81,9 @@ export default function NightScreen() {
   useEffect(() => {
     if ((session.status === 'COMPLETED' || session.status === 'ENDED_EARLY') && session.localDate) {
       void exitNightImmersive();
-      router.replace('/(tabs)');
+      router.replace(isTestRun || session.testRun ? '/more/settings' : '/(tabs)');
     }
-  }, [router, session.localDate, session.status]);
+  }, [isTestRun, router, session.localDate, session.status, session.testRun]);
 
   useEffect(() => {
     if (session.currentStep === 'close' && !prepared.current) {
@@ -89,8 +101,9 @@ export default function NightScreen() {
 
   useEffect(() => {
     if (session.status !== 'ACTIVE') return;
+    if (session.currentStep === 'motivation_video') return;
     speakNight(command);
-  }, [command, session.status]);
+  }, [command, session.currentStep, session.status]);
 
   const onPrimary = () => {
     if (session.status === 'PAUSED' && session.currentStep !== 'breathe') {
@@ -107,6 +120,19 @@ export default function NightScreen() {
     }
     dispatch({ type: 'ready' });
   };
+
+  if (session.status === 'ACTIVE' && session.currentStep === 'motivation_video') {
+    return (
+      <View style={styles.root}>
+        <StatusBar hidden />
+        <MotivationPlaylistPlayer
+          count={getRuntimeStepClipCount('night', 'motivation_video')}
+          onComplete={() => dispatch({ type: 'ready' })}
+          showClose={false}
+        />
+      </View>
+    );
+  }
 
   if (waiting) {
     return (

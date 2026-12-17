@@ -19,6 +19,7 @@
     "axios": "^1.13.4",
     "distraction-guard": "file:modules/distraction-guard",
     "expo": "~54.0.33",
+    "expo-av": "^16.0.8",
     "expo-build-properties": "~1.0.10",
     "expo-constants": "~18.0.14",
     "expo-image-picker": "~17.0.11",

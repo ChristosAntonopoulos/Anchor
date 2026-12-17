@@ -330,6 +330,8 @@ public class RoutineDefinitionService
             Title = s.Title?.Trim() ?? string.Empty,
             Seconds = s.Seconds,
             Command = s.Command ?? string.Empty,
+            Type = s.Type?.Trim() ?? string.Empty,
+            Count = s.Count,
         };
 
     private static List<RoutineStepData> MapSteps(IEnumerable<RoutineStepDto> steps) =>
@@ -342,6 +344,8 @@ public class RoutineDefinitionService
                 Seconds = Math.Max(1, s.Seconds),
                 Command = s.Command ?? string.Empty,
                 Order = i,
+                Type = s.Type?.Trim() ?? string.Empty,
+                Count = s.Count < 0 ? 0 : s.Count,
             }).ToList();
 
     private static void NormalizeOrder(List<RoutineStepData> steps)
