@@ -3,14 +3,24 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using Microsoft.Win32;
 using Color = System.Windows.Media.Color;
-using Button = System.Windows.Controls.Button;
-using Orientation = System.Windows.Controls.Orientation;
-using DragDropEffects = System.Windows.DragDropEffects;
-using DragEventArgs = System.Windows.DragEventArgs;
-using Cursors = System.Windows.Input.Cursors;
-using Brushes = System.Windows.Media.Brushes;
+using WpfButton = System.Windows.Controls.Button;
+using WpfOrientation = System.Windows.Controls.Orientation;
+using WpfHorizontalAlignment = System.Windows.HorizontalAlignment;
+using WpfVerticalAlignment = System.Windows.VerticalAlignment;
+using WpfVisibility = System.Windows.Visibility;
+using WpfDataFormats = System.Windows.DataFormats;
+using WpfDragDropEffects = System.Windows.DragDropEffects;
+using WpfDragEventArgs = System.Windows.DragEventArgs;
+using WpfCursors = System.Windows.Input.Cursors;
+using WpfBrushes = System.Windows.Media.Brushes;
+using WpfOpenFileDialog = Microsoft.Win32.OpenFileDialog;
+using WinFormsForm = System.Windows.Forms.Form;
+using WinFormsTextBox = System.Windows.Forms.TextBox;
+using WinFormsButton = System.Windows.Forms.Button;
+using WinFormsDialogResult = System.Windows.Forms.DialogResult;
+using WinFormsFormBorderStyle = System.Windows.Forms.FormBorderStyle;
+using WinFormsFormStartPosition = System.Windows.Forms.FormStartPosition;
 
 namespace Anchor.Desktop.Launcher;
 
@@ -18,15 +28,8 @@ internal sealed class PinDockControl : Border
 {
     private readonly PinStore _store;
     private readonly IconCache _icons = new();
-    private readonly StackPanel _row = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly TextBlock _toast = new()
-    {
-        Foreground = new SolidColorBrush(Color.FromRgb(0xF0, 0xB0, 0x80)),
-        FontSize = 12,
-        HorizontalAlignment = HorizontalAlignment.Center,
-        Margin = new Thickness(0, 4, 0, 0),
-        Visibility = Visibility.Collapsed
-    };
+    private readonly StackPanel _row = new();
+    private readonly TextBlock _toast = new();
     private string? _dragPinId;
     private bool _enabled = true;
 
@@ -35,26 +38,36 @@ internal sealed class PinDockControl : Border
     public PinDockControl(PinStore store)
     {
         _store = store;
+
+        _row.Orientation = WpfOrientation.Horizontal;
+        _row.HorizontalAlignment = WpfHorizontalAlignment.Center;
+
+        _toast.Foreground = new SolidColorBrush(Color.FromRgb(0xF0, 0xB0, 0x80));
+        _toast.FontSize = 12;
+        _toast.HorizontalAlignment = WpfHorizontalAlignment.Center;
+        _toast.Margin = new Thickness(0, 4, 0, 0);
+        _toast.Visibility = WpfVisibility.Collapsed;
+
         Background = new SolidColorBrush(Color.FromArgb(0xEB, 0x12, 0x18, 0x21));
         BorderBrush = new SolidColorBrush(Color.FromRgb(0x1E, 0x27, 0x33));
         BorderThickness = new Thickness(1);
         CornerRadius = new CornerRadius(20);
         Padding = new Thickness(16, 10, 16, 10);
-        HorizontalAlignment = HorizontalAlignment.Center;
-        VerticalAlignment = VerticalAlignment.Bottom;
+        HorizontalAlignment = WpfHorizontalAlignment.Center;
+        VerticalAlignment = WpfVerticalAlignment.Bottom;
         Margin = new Thickness(0, 0, 0, 12);
         AllowDrop = true;
         Drop += OnDrop;
         DragOver += (_, e) =>
         {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.StringFormat))
-                e.Effects = DragDropEffects.Copy;
+            if (e.Data.GetDataPresent(WpfDataFormats.FileDrop) || e.Data.GetDataPresent(WpfDataFormats.StringFormat))
+                e.Effects = WpfDragDropEffects.Copy;
             else
-                e.Effects = DragDropEffects.None;
+                e.Effects = WpfDragDropEffects.None;
             e.Handled = true;
         };
 
-        var stack = new StackPanel { Orientation = Orientation.Vertical };
+        var stack = new StackPanel { Orientation = WpfOrientation.Vertical };
         stack.Children.Add(_row);
         stack.Children.Add(_toast);
         Child = stack;
@@ -63,7 +76,7 @@ internal sealed class PinDockControl : Border
     public void SetEnabled(bool enabled)
     {
         _enabled = enabled;
-        Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        Visibility = enabled ? WpfVisibility.Visible : WpfVisibility.Collapsed;
     }
 
     public void Render(PinSetDto set)
@@ -78,7 +91,7 @@ internal sealed class PinDockControl : Border
             _row.Children.Add(BuildPinButton(pin, resolved));
         }
 
-        var addBtn = new Button
+        var addBtn = new WpfButton
         {
             Content = "+",
             Width = 48,
@@ -88,7 +101,7 @@ internal sealed class PinDockControl : Border
             Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x22, 0x2C)),
             Foreground = new SolidColorBrush(Color.FromRgb(0x8B, 0x98, 0xA8)),
             BorderThickness = new Thickness(0),
-            Cursor = Cursors.Hand,
+            Cursor = WpfCursors.Hand,
             ToolTip = "Add pin"
         };
         addBtn.Click += (_, _) => PickAndPin();
@@ -99,10 +112,10 @@ internal sealed class PinDockControl : Border
     {
         var panel = new StackPanel
         {
-            Orientation = Orientation.Vertical,
+            Orientation = WpfOrientation.Vertical,
             Width = 72,
             Margin = new Thickness(4, 0, 4, 0),
-            Cursor = Cursors.Hand,
+            Cursor = WpfCursors.Hand,
             Opacity = pin.Missing ? 0.45 : 1.0,
             Tag = pin.Id
         };
@@ -112,7 +125,7 @@ internal sealed class PinDockControl : Border
             Width = 40,
             Height = 40,
             Stretch = Stretch.Uniform,
-            HorizontalAlignment = HorizontalAlignment.Center
+            HorizontalAlignment = WpfHorizontalAlignment.Center
         };
         var placeholder = new Border
         {
@@ -123,9 +136,9 @@ internal sealed class PinDockControl : Border
             Child = new TextBlock
             {
                 Text = (pin.Label.Length > 0 ? pin.Label[0] : '?').ToString().ToUpperInvariant(),
-                Foreground = Brushes.White,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = WpfBrushes.White,
+                HorizontalAlignment = WpfHorizontalAlignment.Center,
+                VerticalAlignment = WpfVerticalAlignment.Center,
                 FontSize = 16
             }
         };
@@ -141,7 +154,7 @@ internal sealed class PinDockControl : Border
                 : (pin.Label.Length > 10 ? pin.Label[..10] + "…" : pin.Label),
             FontSize = 11,
             Foreground = new SolidColorBrush(Color.FromRgb(0x8B, 0x98, 0xA8)),
-            HorizontalAlignment = HorizontalAlignment.Center,
+            HorizontalAlignment = WpfHorizontalAlignment.Center,
             TextAlignment = TextAlignment.Center,
             Margin = new Thickness(0, 4, 0, 0)
         });
@@ -153,7 +166,7 @@ internal sealed class PinDockControl : Border
                 if (src != null)
                 {
                     img.Source = src;
-                    placeholder.Visibility = Visibility.Collapsed;
+                    placeholder.Visibility = WpfVisibility.Collapsed;
                 }
             }, Dispatcher);
         }
@@ -179,7 +192,7 @@ internal sealed class PinDockControl : Border
                 _dragPinId = pin.Id;
                 try
                 {
-                    DragDrop.DoDragDrop(panel, pin.Id, DragDropEffects.Move);
+                    DragDrop.DoDragDrop(panel, pin.Id, WpfDragDropEffects.Move);
                 }
                 finally
                 {
@@ -227,7 +240,7 @@ internal sealed class PinDockControl : Border
         {
             menu.Items.Add(MakeItem("Locate…", async () =>
             {
-                var dlg = new OpenFileDialog
+                var dlg = new WpfOpenFileDialog
                 {
                     Filter = "Executables (*.exe)|*.exe|All files (*.*)|*.*",
                     Title = $"Locate {pin.Label}"
@@ -277,17 +290,15 @@ internal sealed class PinDockControl : Border
         if (updated != null) Render(updated);
     }
 
-    private async void OnDrop(object sender, DragEventArgs e)
+    private async void OnDrop(object sender, WpfDragEventArgs e)
     {
         try
         {
-            // Reorder via pin id string
-            if (e.Data.GetDataPresent(DataFormats.StringFormat))
+            if (e.Data.GetDataPresent(WpfDataFormats.StringFormat))
             {
-                var draggedId = e.Data.GetData(DataFormats.StringFormat) as string;
+                var draggedId = e.Data.GetData(WpfDataFormats.StringFormat) as string;
                 if (!string.IsNullOrWhiteSpace(draggedId) && _store.Current != null)
                 {
-                    // Drop at end for simplicity when reordering via drag
                     var ids = _store.Current.Pins.OrderBy(p => p.Order).Select(p => p.Id).ToList();
                     ids.Remove(draggedId!);
                     ids.Add(draggedId!);
@@ -297,12 +308,10 @@ internal sealed class PinDockControl : Border
                 }
             }
 
-            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
-            var files = (string[])e.Data.GetData(DataFormats.FileDrop)!;
+            if (!e.Data.GetDataPresent(WpfDataFormats.FileDrop)) return;
+            var files = (string[])e.Data.GetData(WpfDataFormats.FileDrop)!;
             foreach (var file in files.Take(8))
-            {
                 await PinPathAsync(file).ConfigureAwait(true);
-            }
         }
         catch (Exception ex)
         {
@@ -315,7 +324,7 @@ internal sealed class PinDockControl : Border
     {
         try
         {
-            var dlg = new OpenFileDialog
+            var dlg = new WpfOpenFileDialog
             {
                 Filter = "Apps & shortcuts (*.exe;*.lnk;*.bat;*.cmd;*.url)|*.exe;*.lnk;*.bat;*.cmd;*.url|All files (*.*)|*.*",
                 Title = "Pin an app or file",
@@ -358,12 +367,10 @@ internal sealed class PinDockControl : Border
         var set = await _store.AppendAsync(pin).ConfigureAwait(true);
         if (set != null)
         {
-            // Also keep local cache if server offline path already handled in store
             Render(set);
         }
         else
         {
-            // Offline append into current set + cache
             var local = _store.Current ?? PinStore.BuiltInDefaults();
             pin.Order = local.Pins.Count == 0 ? 0 : local.Pins.Max(p => p.Order) + 1;
             local.Pins.Add(pin);
@@ -377,38 +384,37 @@ internal sealed class PinDockControl : Border
 
     private static string? Prompt(string title, string value)
     {
-        // Simple WinForms prompt — avoids focus-stealing WPF dialogs on the desktop layer.
-        using var form = new Form
+        using var form = new WinFormsForm
         {
             Text = title,
             Width = 360,
             Height = 140,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            StartPosition = FormStartPosition.CenterScreen,
+            FormBorderStyle = WinFormsFormBorderStyle.FixedDialog,
+            StartPosition = WinFormsFormStartPosition.CenterScreen,
             MaximizeBox = false,
             MinimizeBox = false,
             ShowInTaskbar = false
         };
-        var box = new TextBox { Left = 12, Top = 16, Width = 320, Text = value };
-        var ok = new System.Windows.Forms.Button { Text = "OK", Left = 160, Top = 56, DialogResult = DialogResult.OK, Width = 80 };
-        var cancel = new System.Windows.Forms.Button { Text = "Cancel", Left = 252, Top = 56, DialogResult = DialogResult.Cancel, Width = 80 };
+        var box = new WinFormsTextBox { Left = 12, Top = 16, Width = 320, Text = value };
+        var ok = new WinFormsButton { Text = "OK", Left = 160, Top = 56, DialogResult = WinFormsDialogResult.OK, Width = 80 };
+        var cancel = new WinFormsButton { Text = "Cancel", Left = 252, Top = 56, DialogResult = WinFormsDialogResult.Cancel, Width = 80 };
         form.Controls.Add(box);
         form.Controls.Add(ok);
         form.Controls.Add(cancel);
         form.AcceptButton = ok;
         form.CancelButton = cancel;
-        return form.ShowDialog() == DialogResult.OK ? box.Text : null;
+        return form.ShowDialog() == WinFormsDialogResult.OK ? box.Text : null;
     }
 
     private void ShowToast(string message)
     {
         _toast.Text = message;
-        _toast.Visibility = Visibility.Visible;
+        _toast.Visibility = WpfVisibility.Visible;
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            _toast.Visibility = Visibility.Collapsed;
+            _toast.Visibility = WpfVisibility.Collapsed;
         };
         timer.Start();
     }

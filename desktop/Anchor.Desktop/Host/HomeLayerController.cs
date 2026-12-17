@@ -193,7 +193,7 @@ internal sealed class HomeLayerController : IDisposable
                     created = new HomeLayerWindow(_layouts, _registry, _dataHub, _bus, _pins);
                     created.ExitHomeRequested += ExitHomeLayer;
                     if (isPrimary)
-                        created.Dock.PinCurrentAppRequested += () => _ = PinCurrentAppAsync();
+                        created.PinDock.PinCurrentAppRequested += () => _ = PinCurrentAppAsync();
                     System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(created);
                     _homes.Add(created);
                 }
@@ -409,7 +409,7 @@ internal sealed class HomeLayerController : IDisposable
             }
 
             if (PrimaryHome != null)
-                await PrimaryHome.Dock.PinPathAsync(path!).ConfigureAwait(true);
+                await PrimaryHome.PinDock.PinPathAsync(path!).ConfigureAwait(true);
             else
             {
                 var pin = new PinDto
@@ -479,7 +479,7 @@ internal sealed class HomeLayerController : IDisposable
             SafeDispatch(() =>
             {
                 foreach (var h in _homes)
-                    h.Dock.SetEnabled(_dockEnabled);
+                    h.PinDock.SetEnabled(_dockEnabled);
             });
         }
         catch (Exception ex)
