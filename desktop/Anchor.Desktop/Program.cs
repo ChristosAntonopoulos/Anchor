@@ -6,9 +6,14 @@ internal static class Program
 {
     private const string MutexName = "Global\\Anchor.Desktop.SingleInstance";
 
+    /// <summary>Set when argv contains --no-home (tray-only kill switch).</summary>
+    public static bool NoHome { get; private set; }
+
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        NoHome = args.Any(a => string.Equals(a, "--no-home", StringComparison.OrdinalIgnoreCase));
+
         using var mutex = new Mutex(true, MutexName, out var created);
         if (!created)
         {

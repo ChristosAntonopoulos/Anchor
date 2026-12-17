@@ -102,6 +102,51 @@ internal sealed class ApiClient
         }
     }
 
+    public async Task<JsonElement?> PatchAsync(string path, object body, CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = CreateRequest(HttpMethod.Patch, path);
+            req.Content = new StringContent(
+                body is JsonElement el ? el.GetRawText() : JsonSerializer.Serialize(body, JsonOpts),
+                Encoding.UTF8,
+                "application/json");
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            LastOnline = res.IsSuccessStatusCode || (int)res.StatusCode is >= 400 and < 500;
+            if (!res.IsSuccessStatusCode) return null;
+            await using var stream = await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+            return ExtractData(doc.RootElement);
+        }
+        catch (Exception ex)
+        {
+            LastOnline = false;
+            AppLog.Error($"PATCH {path} failed", ex);
+            return null;
+        }
+    }
+
+    public async Task<JsonElement?> DeleteAsync(string path, CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = CreateRequest(HttpMethod.Delete, path);
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            LastOnline = res.IsSuccessStatusCode || (int)res.StatusCode is >= 400 and < 500;
+            if (!res.IsSuccessStatusCode) return null;
+            var text = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            using var doc = JsonDocument.Parse(text);
+            return ExtractData(doc.RootElement);
+        }
+        catch (Exception ex)
+        {
+            LastOnline = false;
+            AppLog.Error($"DELETE {path} failed", ex);
+            return null;
+        }
+    }
+
     /// <summary>Prefer envelope.data when present and non-null; never return Null/Undefined JsonElement.</summary>
     private static JsonElement? ExtractData(JsonElement root)
     {

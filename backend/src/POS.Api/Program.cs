@@ -170,6 +170,7 @@ builder.Services.AddScoped<POS.Application.Services.Routine.RoutineSettingsServi
 builder.Services.AddSingleton<POS.Api.Services.AppReleaseService>();
 builder.Services.AddSingleton<POS.Api.Services.DesktopReleaseService>();
 builder.Services.AddSingleton<POS.Api.Services.DesktopShellStore>();
+builder.Services.AddSingleton<POS.Api.Services.DesktopPinsStore>();
 builder.Services.Configure<POS.Application.Configuration.DesktopDeviceOptions>(options =>
 {
     builder.Configuration.GetSection(POS.Application.Configuration.DesktopDeviceOptions.SectionName).Bind(options);

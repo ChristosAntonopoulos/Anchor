@@ -106,8 +106,9 @@ public sealed class DesktopShellStore
             return parsed.RootElement.Clone();
         }
 
+        // Re-normalize in memory so additive homeLayer/dock/launcher keys appear for older payloads.
         using var existing = JsonDocument.Parse(doc["payload"].AsString);
-        return existing.RootElement.Clone();
+        return NormalizeShellConfig(existing.RootElement);
     }
 
     public async Task<JsonElement> PutShellConfigAsync(string userId, object config, CancellationToken ct)
@@ -116,9 +117,21 @@ public sealed class DesktopShellStore
             ? el.GetRawText()
             : JsonSerializer.Serialize(config, JsonOpts);
 
-        // Normalize with defaults for missing fields.
         using var parsed = JsonDocument.Parse(payload);
-        var root = parsed.RootElement;
+        var normalized = NormalizeShellConfig(parsed.RootElement);
+        var normalizedJson = normalized.GetRawText();
+        var bson = new BsonDocument
+        {
+            { "userId", userId },
+            { "updatedAt", DateTime.UtcNow },
+            { "payload", normalizedJson }
+        };
+        await Configs().ReplaceOneAsync(ByUser(userId), bson, new ReplaceOptions { IsUpsert = true }, ct);
+        return normalized;
+    }
+
+    private static JsonElement NormalizeShellConfig(JsonElement root)
+    {
         var normalized = new Dictionary<string, object?>
         {
             ["startupDelaySec"] = root.TryGetProperty("startupDelaySec", out var s) && s.ValueKind == JsonValueKind.Number
@@ -133,18 +146,20 @@ public sealed class DesktopShellStore
                 : "info",
             ["updateCheckMin"] = root.TryGetProperty("updateCheckMin", out var u) && u.ValueKind == JsonValueKind.Number
                 ? u.GetInt32()
-                : 60
+                : 60,
+            ["homeLayer"] = MergeHomeLayer(root),
+            ["dock"] = MergeDock(root),
+            ["launcher"] = MergeLauncher(root)
         };
 
-        var normalizedJson = JsonSerializer.Serialize(normalized, JsonOpts);
-        var bson = new BsonDocument
-        {
-            { "userId", userId },
-            { "updatedAt", DateTime.UtcNow },
-            { "payload", normalizedJson }
-        };
-        await Configs().ReplaceOneAsync(ByUser(userId), bson, new ReplaceOptions { IsUpsert = true }, ct);
-        using var outDoc = JsonDocument.Parse(normalizedJson);
+        // Preserve fullscreen/kiosk if present (legacy shell window mode).
+        if (root.TryGetProperty("fullscreen", out var fs) && fs.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            normalized["fullscreen"] = fs.GetBoolean();
+        if (root.TryGetProperty("kiosk", out var k) && k.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            normalized["kiosk"] = k.GetBoolean();
+
+        var json = JsonSerializer.Serialize(normalized, JsonOpts);
+        using var outDoc = JsonDocument.Parse(json);
         return outDoc.RootElement.Clone();
     }
 
@@ -219,8 +234,104 @@ public sealed class DesktopShellStore
         layoutPollSec = 60,
         idleSuspend = true,
         logLevel = "info",
-        updateCheckMin = 60
+        updateCheckMin = 60,
+        homeLayer = DefaultHomeLayer(),
+        dock = DefaultDock(),
+        launcher = DefaultLauncher()
     };
+
+    private static object DefaultHomeLayer() => new
+    {
+        enabled = true,
+        mode = "home",
+        attach = "auto",
+        fallback = "bottom",
+        monitors = "primary",
+        healthCheckSec = 30
+    };
+
+    private static object DefaultDock() => new
+    {
+        enabled = true,
+        position = "bottom"
+    };
+
+    private static object DefaultLauncher() => new
+    {
+        enabled = false,
+        hotkey = "Ctrl+Alt+Space"
+    };
+
+    private static object MergeHomeLayer(JsonElement root)
+    {
+        var src = root.TryGetProperty("homeLayer", out var hl) && hl.ValueKind == JsonValueKind.Object
+            ? hl
+            : default;
+        return new
+        {
+            enabled = !TryBool(src, "enabled", out var en) || en,
+            mode = TryString(src, "mode") ?? "home",
+            attach = TryString(src, "attach") ?? "auto",
+            fallback = TryString(src, "fallback") ?? "bottom",
+            monitors = src.ValueKind == JsonValueKind.Object && src.TryGetProperty("monitors", out var m)
+                ? JsonSerializer.Deserialize<object>(m.GetRawText())
+                : "primary",
+            healthCheckSec = TryInt(src, "healthCheckSec", out var h) ? Math.Clamp(h, 5, 300) : 30
+        };
+    }
+
+    private static object MergeDock(JsonElement root)
+    {
+        var src = root.TryGetProperty("dock", out var d) && d.ValueKind == JsonValueKind.Object
+            ? d
+            : default;
+        return new
+        {
+            enabled = !TryBool(src, "enabled", out var en) || en,
+            position = TryString(src, "position") ?? "bottom"
+        };
+    }
+
+    private static object MergeLauncher(JsonElement root)
+    {
+        var src = root.TryGetProperty("launcher", out var l) && l.ValueKind == JsonValueKind.Object
+            ? l
+            : default;
+        return new
+        {
+            enabled = TryBool(src, "enabled", out var en) && en,
+            hotkey = TryString(src, "hotkey") ?? "Ctrl+Alt+Space"
+        };
+    }
+
+    private static bool TryBool(JsonElement el, string name, out bool value)
+    {
+        value = false;
+        if (el.ValueKind != JsonValueKind.Object) return false;
+        if (!el.TryGetProperty(name, out var p)) return false;
+        if (p.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            value = p.GetBoolean();
+            return true;
+        }
+        return false;
+    }
+
+    private static bool TryInt(JsonElement el, string name, out int value)
+    {
+        value = 0;
+        if (el.ValueKind != JsonValueKind.Object) return false;
+        if (!el.TryGetProperty(name, out var p) || p.ValueKind != JsonValueKind.Number) return false;
+        value = p.GetInt32();
+        return true;
+    }
+
+    private static string? TryString(JsonElement el, string name)
+    {
+        if (el.ValueKind != JsonValueKind.Object) return null;
+        if (!el.TryGetProperty(name, out var p) || p.ValueKind != JsonValueKind.String) return null;
+        return p.GetString();
+    }
 
     private IMongoCollection<BsonDocument> Layouts() => _database.GetCollection<BsonDocument>(LayoutCollection);
     private IMongoCollection<BsonDocument> Configs() => _database.GetCollection<BsonDocument>(ConfigCollection);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Anchor.Desktop.Core;
 using Anchor.Desktop.Host;
+using Anchor.Desktop.Launcher;
 
 namespace Anchor.Desktop;
 
@@ -21,9 +22,8 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly LayoutService _layouts;
     private readonly WidgetRegistry _registry = new();
     private readonly MessageBus _bus = new();
-    private ShellWindow? _shell;
-    private int _startupDelaySec = 2;
-    private int _layoutPollSec = 60;
+    private readonly PinStore _pins;
+    private readonly HomeLayerController _home;
 
     private HashSet<string> _allowlist = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _capLocked = new(StringComparer.OrdinalIgnoreCase);
@@ -39,7 +39,6 @@ internal sealed class TrayAppContext : ApplicationContext
     private int _pollFailStreak;
     private bool _pollInFlight;
     private bool _statusOk;
-    private bool _shellKiosk;
     private readonly System.Windows.Forms.Timer _pollRetryTimer = new() { Interval = 3_000 };
 
     public TrayAppContext()
@@ -49,6 +48,21 @@ internal sealed class TrayAppContext : ApplicationContext
         _onTrack = new OnTrackService(_api, _config);
         _dataHub = new DataHub(_api);
         _layouts = new LayoutService(_api);
+        _pins = new PinStore(_api);
+        _home = new HomeLayerController(
+            _api,
+            _layouts,
+            _registry,
+            _dataHub,
+            _bus,
+            _pins,
+            _foreground,
+            () =>
+            {
+                if (_foreground.CurrentPid <= 0) return null;
+                return AppLauncher.GetProcessImagePath(_foreground.CurrentPid);
+            },
+            Program.NoHome);
 
         // Autostart only when config says true — never re-add Run key when false.
         if (_config.Autostart)
@@ -71,7 +85,7 @@ internal sealed class TrayAppContext : ApplicationContext
             Text = "Anchor Desktop"
         };
         _tray.ContextMenuStrip = BuildMenu();
-        _tray.DoubleClick += (_, _) => ShowShell();
+        _tray.DoubleClick += (_, _) => _home.ShowHomeFromTray();
 
         _foreground.SyncContext = SynchronizationContext.Current;
         _foreground.Start();
@@ -103,102 +117,7 @@ internal sealed class TrayAppContext : ApplicationContext
         _usageTimer.Start();
 
         _ = SafePollStatusAsync("initial");
-        _ = StartShellWhenReadyAsync();
-    }
-
-    private async Task StartShellWhenReadyAsync()
-    {
-        try
-        {
-            var cfg = await _api.GetAsync("desktop/shell-config").ConfigureAwait(true);
-            if (cfg is { } c && JsonUtil.IsObject(c))
-            {
-                if (JsonUtil.TryInt(c, "startupDelaySec", out var d))
-                    _startupDelaySec = Math.Clamp(d, 0, 120);
-                if (JsonUtil.TryInt(c, "layoutPollSec", out var p))
-                    _layoutPollSec = Math.Clamp(p, 15, 600);
-                // Fullscreen/kiosk ONLY when shell-config explicitly enables it.
-                _shellKiosk = (JsonUtil.TryBool(c, "fullscreen", out var fs) && fs)
-                    || (JsonUtil.TryBool(c, "kiosk", out var k) && k);
-            }
-
-            if (_startupDelaySec > 0)
-                await Task.Delay(TimeSpan.FromSeconds(_startupDelaySec)).ConfigureAwait(true);
-
-            ShowShell();
-        }
-        catch (Exception ex)
-        {
-            AppLog.Error("StartShellWhenReadyAsync", ex);
-            // Config/API failure → normal window, never kiosk.
-            _shellKiosk = false;
-            try { ShowShell(); }
-            catch (Exception ex2) { AppLog.Error("ShowShell fallback", ex2); }
-        }
-    }
-
-    private void ShowShell()
-    {
-        void Open()
-        {
-            if (_shell == null)
-            {
-                _shell = new ShellWindow(_layouts, _registry, _dataHub, _bus);
-                _shell.CloseToTrayRequested += () => AppLog.Info("Shell hidden to tray");
-                System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(_shell);
-                _ = BootstrapShellAsync(_shell);
-            }
-
-            // Default non-Topmost; kiosk only if shell-config explicitly enabled.
-            _shell.ApplyShellConfig(_shellKiosk);
-            _shell.Topmost = false;
-            if (!_shell.IsVisible)
-                _shell.Show();
-            if (!_shellKiosk && _shell.WindowState == System.Windows.WindowState.Minimized)
-                _shell.WindowState = System.Windows.WindowState.Normal;
-            _shell.Activate();
-            _shell.Resume();
-        }
-
-        try
-        {
-            if (System.Windows.Application.Current?.Dispatcher.CheckAccess() == true)
-                Open();
-            else if (System.Windows.Application.Current != null)
-                System.Windows.Application.Current.Dispatcher.Invoke(Open);
-            else
-                Open();
-        }
-        catch (Exception ex)
-        {
-            AppLog.Error("ShowShell", ex);
-            try { _shell?.HideToTray(); } catch { /* stay in tray */ }
-        }
-    }
-
-    private async Task BootstrapShellAsync(ShellWindow shell)
-    {
-        try
-        {
-            await shell.BootstrapAsync(_layoutPollSec).ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            AppLog.Error("BootstrapShellAsync", ex);
-            // Startup failure must not leave a blocking black window — fall back to tray.
-            try
-            {
-                void Hide() => shell.HideToTray();
-                if (System.Windows.Application.Current?.Dispatcher.CheckAccess() == true)
-                    Hide();
-                else
-                    System.Windows.Application.Current?.Dispatcher.Invoke(Hide);
-            }
-            catch (Exception hideEx)
-            {
-                AppLog.Error("BootstrapShellAsync hide-to-tray", hideEx);
-            }
-        }
+        _ = _home.StartAsync();
     }
 
     private async Task SafePollStatusAsync(string reason)
@@ -244,7 +163,10 @@ internal sealed class TrayAppContext : ApplicationContext
             menu.Items.Add($"Foreground: {_foreground.CurrentKey}");
             menu.Items.Add($"Online: {(_api.LastOnline ? "yes" : "no")}");
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Show Anchor", null, (_, _) => ShowShell());
+            menu.Items.Add("Show home", null, (_, _) => _home.ShowHomeFromTray());
+            menu.Items.Add("Exit home layer", null, (_, _) => _home.ExitHomeLayer());
+            menu.Items.Add("Show Anchor", null, (_, _) => _home.ShowWindowMode());
+            menu.Items.Add("Pin current app", null, (_, _) => _ = _home.PinCurrentAppAsync());
             menu.Items.Add("Refresh status", null, (_, _) => _ = SafePollStatusAsync("menu"));
             var auto2 = new ToolStripMenuItem("Start with Windows") { Checked = _config.Autostart, CheckOnClick = true };
             auto2.CheckedChanged += (_, _) =>
@@ -601,20 +523,8 @@ internal sealed class TrayAppContext : ApplicationContext
         _overlay.Close();
         _tray.Visible = false;
         _tray.Dispose();
-        try
-        {
-            if (_shell != null)
-            {
-                var shell = _shell;
-                _shell = null;
-                void CloseShell() => shell.ForceClose();
-                if (System.Windows.Application.Current?.Dispatcher.CheckAccess() == true)
-                    CloseShell();
-                else
-                    System.Windows.Application.Current?.Dispatcher.Invoke(CloseShell);
-            }
-        }
-        catch (Exception ex) { AppLog.Error("shell dispose", ex); }
+        try { _home.Dispose(); }
+        catch (Exception ex) { AppLog.Error("home dispose", ex); }
         _ = _dataHub.DisposeAsync();
         base.ExitThreadCore();
     }
