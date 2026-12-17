@@ -75,6 +75,17 @@
             android:textSize="17sp" />
 
         <Button
+            android:id="@+id/lockOpenMotivation"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:backgroundTint="#1F8A70"
+            android:text="@string/hardcore_lock_open_motivation"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp" />
+
+        <Button
             android:id="@+id/lockScanKey"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

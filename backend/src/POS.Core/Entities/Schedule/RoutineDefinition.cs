@@ -57,4 +57,12 @@ public class RoutineStepData
 
     [BsonElement("order")]
     public int Order { get; set; }
+
+    /// <summary>Optional step kind, e.g. motivation_video. Empty = timed command step.</summary>
+    [BsonElement("type")]
+    public string Type { get; set; } = string.Empty;
+
+    /// <summary>For motivation_video: number of clips to play.</summary>
+    [BsonElement("count")]
+    public int Count { get; set; }
 }

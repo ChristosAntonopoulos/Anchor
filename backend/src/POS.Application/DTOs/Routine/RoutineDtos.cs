@@ -8,6 +8,10 @@ public class RoutineStepDto
     public string Title { get; set; } = string.Empty;
     public int Seconds { get; set; }
     public string Command { get; set; } = string.Empty;
+    /// <summary>Optional: motivation_video plays N playlist clips.</summary>
+    public string Type { get; set; } = string.Empty;
+    /// <summary>For motivation_video: clip count (default 1).</summary>
+    public int Count { get; set; }
 }
 
 public class UnifiedRoutineDto

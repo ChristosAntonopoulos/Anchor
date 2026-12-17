@@ -90,6 +90,11 @@ class HardcoreLockActivity : Activity() {
             HardcoreLockEngine.openDialer(this)
         }
 
+        findViewById<Button>(R.id.lockOpenMotivation).setOnClickListener {
+            // Anchor is always allowlisted; open motivation while lock stays active.
+            com.pos.mobile.launcher.LauncherIntents.openMotivation(this)
+        }
+
         val scanBtn = findViewById<Button>(R.id.lockScanKey)
         if (physicalKey) {
             scanBtn.visibility = View.VISIBLE

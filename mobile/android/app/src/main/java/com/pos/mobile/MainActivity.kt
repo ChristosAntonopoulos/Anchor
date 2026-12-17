@@ -51,12 +51,13 @@ class MainActivity : ReactActivity() {
   }
 
   /**
-   * Enable show-when-locked / turn-screen-on only for Morning/Night takeover.
-   * Default (assistant push taps, deep links, cold start) stays behind keyguard
+   * Enable show-when-locked / turn-screen-on for Morning/Night takeover
+   * and Motivation (lock-allowlist path while phone-lock is active).
+   * Default (assistant push taps, other deep links, cold start) stays behind keyguard
    * so LockScreenActivity remains the lock face.
    */
   private fun applyLockPresentation(intent: Intent?) {
-    val takeover = isMorningIntent(intent) || isNightIntent(intent)
+    val takeover = isMorningIntent(intent) || isNightIntent(intent) || isMotivationIntent(intent)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
       setShowWhenLocked(takeover)
       setTurnScreenOn(takeover)
@@ -66,13 +67,23 @@ class MainActivity : ReactActivity() {
   private fun isMorningIntent(intent: Intent?): Boolean {
     if (intent == null) return false
     return intent.getBooleanExtra(MorningModeLauncher.EXTRA, false) ||
-      intent.dataString?.contains("morning") == true
+      intent.dataString?.contains("os/morning") == true
   }
 
   private fun isNightIntent(intent: Intent?): Boolean {
     if (intent == null) return false
     return intent.getBooleanExtra(NightModeLauncher.EXTRA, false) ||
       intent.dataString?.contains("os/night") == true
+  }
+
+  private fun isMotivationIntent(intent: Intent?): Boolean {
+    if (intent == null) return false
+    return intent.getBooleanExtra(EXTRA_MOTIVATION, false) ||
+      intent.dataString?.contains("os/motivation") == true
+  }
+
+  companion object {
+    const val EXTRA_MOTIVATION = "pos_motivation"
   }
 
   private fun handleUnlockIntent(intent: Intent?) {

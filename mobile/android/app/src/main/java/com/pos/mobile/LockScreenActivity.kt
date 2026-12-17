@@ -272,8 +272,30 @@ class LockScreenActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    /** Bottom row: Grok shortcut + notification status / mute toggle. */
+    /** Bottom row: Motivation + Grok + notification mute (lock-allowlist paths). */
     private fun buildActionsRow(host: View): LinearLayout {
+        val motivationCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true
+            isFocusable = true
+            minimumHeight = LauncherPalette.dp(host, 48)
+            contentDescription = "Open Motivation"
+            setOnClickListener { openMotivationFromLock() }
+        }
+        motivationCol.addView(LauncherPalette.mark(host, DockMark.CHAT, 28, LauncherPalette.accent))
+        motivationCol.addView(
+            LauncherPalette.text(host, 11f, LauncherPalette.muted).apply {
+                text = "Motivation"
+                gravity = Gravity.CENTER
+                maxLines = 1
+            },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = LauncherPalette.dp(host, 4) },
+        )
+
         val grokCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -349,6 +371,10 @@ class LockScreenActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER_VERTICAL
                     marginEnd = LauncherPalette.dp(host, 16)
                 },
+            )
+            addView(
+                motivationCol,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
             )
             addView(
                 grokCol,
@@ -661,6 +687,12 @@ class LockScreenActivity : AppCompatActivity() {
      */
     private fun openGrokFromLock() {
         startActivity(GrokUnlockTrampolineActivity.intent(this))
+        LockScreenHost.dismiss()
+    }
+
+    /** Motivation playlist — in-app, show-when-locked (lock allowlist path). */
+    private fun openMotivationFromLock() {
+        com.pos.mobile.launcher.LauncherIntents.openMotivation(this)
         LockScreenHost.dismiss()
     }
 

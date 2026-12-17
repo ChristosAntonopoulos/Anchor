@@ -258,6 +258,41 @@ export default function SettingsScreen() {
             </View>
 
             <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Test routines</Text>
+              <View style={styles.settingItem}>
+                <LinearGradient
+                  colors={[colors.surface, colors.surface]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.settingCardColumn}
+                >
+                  <Text style={styles.settingLabel}>Test routines</Text>
+                  <Text style={styles.settingDescription}>
+                    Launch the full morning or night flow with current API data. Completions are not logged as real.
+                  </Text>
+                  <View style={styles.choiceRow}>
+                    <Pressable
+                      onPress={() => router.push('/morning?testRun=1' as any)}
+                      style={styles.choiceChip}
+                      accessibilityRole="button"
+                      accessibilityLabel="Run morning routine"
+                    >
+                      <Text style={styles.choiceText}>Run morning routine</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => router.push('/night?testRun=1' as any)}
+                      style={styles.choiceChip}
+                      accessibilityRole="button"
+                      accessibilityLabel="Run night routine"
+                    >
+                      <Text style={styles.choiceText}>Run night routine</Text>
+                    </Pressable>
+                  </View>
+                </LinearGradient>
+              </View>
+            </View>
+
+            <View style={styles.section}>
               <Text style={styles.sectionTitle}>Modes</Text>
               <View style={styles.settingItem}>
                 <LinearGradient

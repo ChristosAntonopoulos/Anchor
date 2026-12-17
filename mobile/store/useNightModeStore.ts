@@ -30,6 +30,8 @@ interface NightModeState {
   lastActivatedFromUnlock: boolean;
   hydrate: () => Promise<{ activatedFromUnlock: boolean; takeover: boolean }>;
   dispatch: (event: NightEvent, now?: Date) => NightSession;
+  /** Settings → Test routines: full night flow, no real completion logs. */
+  startTestRun: () => Promise<void>;
   prepareTomorrowPlan: () => Promise<void>;
   askHelp: (text?: string) => Promise<void>;
 }
@@ -48,6 +50,8 @@ function parseSession(raw: string | null, now: Date): NightSession | null {
 let lastBackendSync = 0;
 
 async function persist(session: NightSession, syncBackend: boolean): Promise<void> {
+  // Test runs must not overwrite today's real session or habit/day logs.
+  if (session.testRun) return;
   await saveNativeSessionJson(JSON.stringify(session));
   const now = Date.now();
   if (!syncBackend && now - lastBackendSync < 15_000) return;
@@ -127,6 +131,22 @@ export const useNightModeStore = create<NightModeState>((set, get) => ({
     set({ session });
     void persist(session, event.type !== 'tick');
     return session;
+  },
+
+  startTestRun: async () => {
+    await bootstrapRoutines();
+    try {
+      const remote = await apiClient.getNightSession(
+        undefined,
+        Intl.DateTimeFormat().resolvedOptions().timeZone
+      );
+      if (remote?.routine) applyRoutineAndTrigger(remote.routine);
+    } catch {
+      // offline: catalog / last runtime
+    }
+    const now = new Date();
+    const session = reduceNight(emptyWaiting(now), { type: 'testBegin' }, now);
+    set({ session, hydrated: true, lastActivatedFromUnlock: false });
   },
 
   prepareTomorrowPlan: async () => {

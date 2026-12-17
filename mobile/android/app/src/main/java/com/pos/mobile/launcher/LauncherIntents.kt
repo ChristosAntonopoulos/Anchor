@@ -10,6 +10,7 @@ import android.provider.Settings
 import com.pos.mobile.HomeActivity
 import com.pos.mobile.MainActivity
 import com.pos.mobile.MorningModeLauncher
+import com.pos.mobile.NightModeLauncher
 
 object LauncherIntents {
     const val EXTRA_PREVIEW = "previewHome"
@@ -100,9 +101,15 @@ object LauncherIntents {
     fun openPersonalAi(context: Context, url: String) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url), context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            if (url.contains("morning")) putExtra(MorningModeLauncher.EXTRA, true)
+            if (url.contains("os/morning")) putExtra(MorningModeLauncher.EXTRA, true)
+            if (url.contains("os/night")) putExtra(NightModeLauncher.EXTRA, true)
+            if (url.contains("os/motivation")) putExtra(MainActivity.EXTRA_MOTIVATION, true)
         }
         context.startActivity(intent)
+    }
+
+    fun openMotivation(context: Context) {
+        openPersonalAi(context, "pos://os/motivation")
     }
 
     fun openExternalUrl(context: Context, url: String) {

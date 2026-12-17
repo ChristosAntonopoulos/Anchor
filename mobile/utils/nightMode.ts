@@ -42,7 +42,7 @@ export type NightStatus =
   | 'COMPLETED'
   | 'ENDED_EARLY';
 
-export type NightStepId = 'screens' | 'read' | 'brush' | 'breathe' | 'close';
+export type NightStepId = 'screens' | 'read' | 'brush' | 'breathe' | 'close' | 'motivation_video';
 
 export type NightEvent =
   | { type: 'unlock'; fromUserPresent: boolean }
@@ -64,7 +64,9 @@ export type NightEvent =
   | { type: 'setTomorrowPlan'; plan: NightTomorrowPlan }
   | { type: 'quietAlternative' }
   | { type: 'useShorter' }
-  | { type: 'setPin'; enabled: boolean };
+  | { type: 'setPin'; enabled: boolean }
+  /** Settings test: force full routine without logging a real day. */
+  | { type: 'testBegin' };
 
 export interface NightSubstep {
   id: string;
@@ -112,6 +114,8 @@ export interface NightSession {
   chimePlayed: boolean;
   lastSpokenKey: string | null;
   shorter: boolean;
+  /** Settings test run — do not treat completions as real day logs. */
+  testRun?: boolean;
   catalogVersion: string;
   updatedAt: string;
 }
@@ -424,10 +428,26 @@ export function reduceNight(
     return ensureDay(session, now);
   }
 
+  if (event.type === 'testBegin') {
+    const reset = stamp(session, now, {
+      testRun: true,
+      shorter: false,
+      confirmEnd: false,
+      helpText: null,
+      endedReason: null,
+      completedSteps: [],
+      skippedSteps: [],
+      activationAt: null,
+      currentStep: firstStepId(),
+      currentSubstep: 0,
+    });
+    return activate(reset, now);
+  }
+
   if (event.type === 'unlock') {
     if (!event.fromUserPresent) return session;
     if (session.status === 'COMPLETED' || session.status === 'ENDED_EARLY') return session;
-    if (!isAtOrAfterTrigger(now)) {
+    if (!session.testRun && !isAtOrAfterTrigger(now)) {
       return stamp(session, now, { status: 'NOT_DUE' });
     }
     if (session.status === 'ACTIVE' || session.status === 'PAUSED') {
@@ -455,7 +475,12 @@ export function reduceNight(
       patch.chimePlayed = true;
       patch.breatheActualSeconds = secondsFor('breathe');
     }
-    if (times.step >= planned && session.currentStep !== 'breathe' && session.currentStep !== 'close') {
+    if (
+      times.step >= planned &&
+      session.currentStep !== 'breathe' &&
+      session.currentStep !== 'close' &&
+      session.currentStep !== 'motivation_video'
+    ) {
       return completeCurrent(stamp(session, now, patch), now);
     }
     return stamp(session, now, patch);

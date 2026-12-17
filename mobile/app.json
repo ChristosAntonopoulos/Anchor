@@ -34,6 +34,7 @@
     "plugins": [
       "./plugins/withPersonalAiLauncher.js",
       "expo-router",
+      "expo-av",
       [
         "expo-notifications",
         {

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing, typography } from '../constants/designTokens';
 import { MorningBreath } from '../components/morning/MorningBreath';
 import { MorningProgressRing } from '../components/morning/MorningProgressRing';
 import { MorningStepDots } from '../components/morning/MorningStepDots';
+import { MotivationPlaylistPlayer } from '../components/motivation/MotivationPlaylistPlayer';
 import { useMorningModeStore } from '../store/useMorningModeStore';
 import { useTaskStore } from '../store/useTaskStore';
 import {
@@ -30,7 +31,7 @@ import {
   startMorningPin,
   stopMorningSpeech,
 } from '../services/morningModeNative';
-import { getRuntimeStepSeconds } from '../utils/routineRuntime';
+import { getRuntimeStepClipCount, getRuntimeStepSeconds } from '../utils/routineRuntime';
 import {
   hydrateMorningTtsPreference,
   isMorningTtsEnabled,
@@ -39,23 +40,34 @@ import {
 
 export default function MorningScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ testRun?: string }>();
+  const isTestRun = params.testRun === '1' || params.testRun === 'true';
   const session = useMorningModeStore((s) => s.session);
   const dispatch = useMorningModeStore((s) => s.dispatch);
   const hydrate = useMorningModeStore((s) => s.hydrate);
+  const startTestRun = useMorningModeStore((s) => s.startTestRun);
   const prepareFirstTask = useMorningModeStore((s) => s.prepareFirstTask);
   const askHelp = useMorningModeStore((s) => s.askHelp);
   const fetchTasks = useTaskStore((s) => s.fetchTasks);
   const prepared = useRef(false);
+  const testStarted = useRef(false);
   const [ttsEnabled, setTtsEnabled] = useState(false);
 
   useEffect(() => {
-    void hydrate();
+    if (isTestRun) {
+      if (!testStarted.current) {
+        testStarted.current = true;
+        void startTestRun();
+      }
+    } else {
+      void hydrate();
+    }
     void fetchTasks();
     void enterMorningImmersive();
     void hydrateMorningTtsPreference().then((on) => setTtsEnabled(on));
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      const status = useMorningModeStore.getState().session.status;
-      if (status === 'NOT_DUE' || status === 'WAITING_FOR_FIRST_UNLOCK' || status === 'READY') {
+      const current = useMorningModeStore.getState().session;
+      if (current.testRun || current.status === 'NOT_DUE' || current.status === 'WAITING_FOR_FIRST_UNLOCK' || current.status === 'READY') {
         router.replace('/(tabs)');
         return true;
       }
@@ -67,7 +79,7 @@ export default function MorningScreen() {
       stopMorningSpeech();
       void exitMorningImmersive();
     };
-  }, [dispatch, fetchTasks, hydrate, router]);
+  }, [dispatch, fetchTasks, hydrate, isTestRun, router, startTestRun]);
 
   useEffect(() => {
     if (session.status !== 'ACTIVE') return;
@@ -80,9 +92,9 @@ export default function MorningScreen() {
   useEffect(() => {
     if ((session.status === 'COMPLETED' || session.status === 'ENDED_EARLY') && session.localDate) {
       void exitMorningImmersive();
-      router.replace('/(tabs)');
+      router.replace(isTestRun || session.testRun ? '/more/settings' : '/(tabs)');
     }
-  }, [router, session.localDate, session.status]);
+  }, [isTestRun, router, session.localDate, session.status, session.testRun]);
 
   useEffect(() => {
     if (session.currentStep === 'task' && !prepared.current) {
@@ -105,9 +117,10 @@ export default function MorningScreen() {
 
   useEffect(() => {
     if (session.status !== 'ACTIVE') return;
+    if (session.currentStep === 'motivation_video') return;
     if (!isMorningTtsEnabled()) return;
     speakMorning(command);
-  }, [command, session.status, ttsEnabled]);
+  }, [command, session.currentStep, session.status, ttsEnabled]);
 
   const onPrimary = () => {
     if (session.status === 'PAUSED' && session.currentStep !== 'settle') {
@@ -146,6 +159,19 @@ export default function MorningScreen() {
             <Text style={styles.primaryText}>Back</Text>
           </Pressable>
         </SafeAreaView>
+      </View>
+    );
+  }
+
+  if (session.status === 'ACTIVE' && session.currentStep === 'motivation_video') {
+    return (
+      <View style={styles.root}>
+        <StatusBar hidden />
+        <MotivationPlaylistPlayer
+          count={getRuntimeStepClipCount('morning', 'motivation_video')}
+          onComplete={() => dispatch({ type: 'ready' })}
+          showClose={false}
+        />
       </View>
     );
   }

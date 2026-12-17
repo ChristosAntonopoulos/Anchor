@@ -10,6 +10,10 @@ export interface RoutineStepDef {
   title: string;
   seconds: number;
   command: string;
+  /** Optional step kind, e.g. motivation_video. */
+  type?: string;
+  /** For motivation_video: number of clips to play. */
+  count?: number;
 }
 
 export interface UnifiedRoutineDef {
