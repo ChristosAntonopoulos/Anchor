@@ -19,9 +19,33 @@ internal static class Program
             return;
         }
 
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) =>
+        {
+            AppLog.Error("Application.ThreadException", e.Exception);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            AppLog.Error(
+                "AppDomain.UnhandledException",
+                e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString() ?? "unknown"));
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            AppLog.Error("TaskScheduler.UnobservedTaskException", e.Exception);
+            e.SetObserved();
+        };
+
         ApplicationConfiguration.Initialize();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new TrayAppContext());
+        try
+        {
+            Application.Run(new TrayAppContext());
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Application.Run fatal", ex);
+        }
     }
 }

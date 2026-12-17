@@ -23,20 +23,28 @@ internal sealed class OnTrackService
     public void ApplyConfig(System.Text.Json.JsonElement? statusOrConfig)
     {
         if (statusOrConfig is not { } root) return;
-        if (!root.TryGetProperty("onTrack", out var ot)) return;
-        _enabled = ot.TryGetProperty("enabled", out var en) && en.GetBoolean();
-        if (ot.TryGetProperty("intervalMinutes", out var im)) _intervalMinutes = Math.Max(1, im.GetInt32());
-        if (ot.TryGetProperty("startMinutes", out var sm)) _startMinutes = sm.GetInt32();
-        if (ot.TryGetProperty("endMinutes", out var em)) _endMinutes = em.GetInt32();
-        if (ot.TryGetProperty("missAfterSeconds", out var miss))
-            _missAfterSeconds = Math.Max(15, miss.GetInt32());
+        if (!JsonUtil.TryObject(root, "onTrack", out var ot)) return;
+
+        _enabled = JsonUtil.TryBool(ot, "enabled", out var en) && en;
+        if (JsonUtil.TryInt(ot, "intervalMinutes", out var im))
+            _intervalMinutes = Math.Max(1, im);
+        if (JsonUtil.TryInt(ot, "startMinutes", out var sm))
+            _startMinutes = sm;
+        if (JsonUtil.TryInt(ot, "endMinutes", out var em))
+            _endMinutes = em;
+        if (JsonUtil.TryInt(ot, "missAfterSeconds", out var miss))
+            _missAfterSeconds = Math.Max(15, miss);
         else
             _missAfterSeconds = 300; // assignment default: 5 min
+
         _activeDays.Clear();
-        if (ot.TryGetProperty("activeDays", out var days) && days.ValueKind == System.Text.Json.JsonValueKind.Array)
+        if (JsonUtil.TryArray(ot, "activeDays", out var days))
         {
             foreach (var d in days.EnumerateArray())
-                _activeDays.Add(d.GetInt32());
+            {
+                if (d.ValueKind == System.Text.Json.JsonValueKind.Number)
+                    _activeDays.Add(d.GetInt32());
+            }
         }
 
         if (_activeDays.Count == 0)
@@ -94,14 +102,21 @@ internal sealed class OnTrackService
 
     private async Task PostAnswerAsync(string answer, string promptId, DateTime shownAtUtc)
     {
-        await _api.PostAsync("phone-lock/on-track", new
+        try
         {
-            answer,
-            promptId,
-            shownAtUtc,
-            deviceId = _config.DeviceId,
-            platform = "windows"
-        });
+            await _api.PostAsync("phone-lock/on-track", new
+            {
+                answer,
+                promptId,
+                shownAtUtc,
+                deviceId = _config.DeviceId,
+                platform = "windows"
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("OnTrack PostAnswer failed", ex);
+        }
     }
 
     private static bool InWindow(int nowMinutes, int start, int end)
