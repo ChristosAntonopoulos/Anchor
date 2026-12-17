@@ -53,6 +53,12 @@ export default function MoreLayout() {
         }}
       />
       <Stack.Screen
+        name="motivation"
+        options={{
+          title: 'Motivation',
+        }}
+      />
+      <Stack.Screen
         name="distraction-guard"
         options={{
           title: 'Distraction Guard',

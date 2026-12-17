@@ -44,6 +44,16 @@ public class MotivationClipService
         return clip == null ? null : ToDto(clip);
     }
 
+    public async Task<MotivationClipDto?> FindBySourceUrlAsync(string sourceUrl, CancellationToken ct = default)
+    {
+        var key = (sourceUrl ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(key)) return null;
+        var clip = await _context.MotivationClips
+            .Find(c => c.SourceUrl == key)
+            .FirstOrDefaultAsync(ct);
+        return clip == null ? null : ToDto(clip);
+    }
+
     public async Task<MotivationClipDto> CreateAsync(
         string title,
         string sourceUrl,
@@ -87,6 +97,64 @@ public class MotivationClipService
 
         _logger.LogInformation("Created motivation clip {Id} ({FileName})", clip.Id, clip.FileName);
         return ToDto(clip);
+    }
+
+    public async Task<List<MotivationClipDto>> ReorderAsync(IReadOnlyList<string> ids, CancellationToken ct = default)
+    {
+        if (ids == null || ids.Count == 0)
+            return await ListAsync(ct);
+
+        var seen = new HashSet<string>();
+        var order = 0;
+        foreach (var id in ids)
+        {
+            if (string.IsNullOrWhiteSpace(id) || !ObjectId.TryParse(id, out _) || !seen.Add(id))
+                continue;
+            await _context.MotivationClips.UpdateOneAsync(
+                c => c.Id == id,
+                Builders<MotivationClip>.Update.Set(c => c.Order, order),
+                cancellationToken: ct);
+            order++;
+        }
+
+        return await ListAsync(ct);
+    }
+
+    public async Task<MotivationSettingsDto> GetSettingsAsync(string userId, CancellationToken ct = default)
+    {
+        var uid = string.IsNullOrWhiteSpace(userId) ? "default" : userId;
+        var doc = await _context.MotivationSettings.Find(s => s.UserId == uid).FirstOrDefaultAsync(ct);
+        if (doc == null)
+        {
+            return new MotivationSettingsDto { MorningBackgroundEnabled = true };
+        }
+
+        return new MotivationSettingsDto { MorningBackgroundEnabled = doc.MorningBackgroundEnabled };
+    }
+
+    public async Task<MotivationSettingsDto> UpdateSettingsAsync(
+        string userId,
+        UpdateMotivationSettingsRequest request,
+        CancellationToken ct = default)
+    {
+        var uid = string.IsNullOrWhiteSpace(userId) ? "default" : userId;
+        var doc = await _context.MotivationSettings.Find(s => s.UserId == uid).FirstOrDefaultAsync(ct);
+        if (doc == null)
+        {
+            doc = new MotivationSettings { UserId = uid };
+        }
+
+        if (request.MorningBackgroundEnabled.HasValue)
+            doc.MorningBackgroundEnabled = request.MorningBackgroundEnabled.Value;
+        doc.UpdatedAt = DateTime.UtcNow;
+
+        await _context.MotivationSettings.ReplaceOneAsync(
+            s => s.UserId == uid,
+            doc,
+            new ReplaceOptions { IsUpsert = true },
+            ct);
+
+        return new MotivationSettingsDto { MorningBackgroundEnabled = doc.MorningBackgroundEnabled };
     }
 
     public async Task<MotivationClipDto?> PatchAsync(

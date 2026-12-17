@@ -127,6 +127,7 @@ export default function NightScreen() {
         <StatusBar hidden />
         <MotivationPlaylistPlayer
           count={getRuntimeStepClipCount('night', 'motivation_video')}
+          shuffle
           onComplete={() => dispatch({ type: 'ready' })}
           showClose={false}
         />
