@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Color = System.Windows.Media.Color;
 using Anchor.Desktop.Core;
@@ -13,6 +14,7 @@ internal sealed class ShellWindow : Window
     private readonly WidgetRegistry _registry;
     private readonly DataHub _dataHub;
     private readonly MessageBus _bus;
+    private readonly DockPanel _root = new();
     private readonly Grid _grid = new();
     private readonly List<WidgetHostControl> _hosts = new();
     private CancellationTokenSource? _pollCts;
@@ -30,25 +32,66 @@ internal sealed class ShellWindow : Window
         _bus = bus;
 
         Title = "Anchor";
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
-        WindowState = WindowState.Maximized;
+        // Closable chrome — never Topmost / never a stuck fullscreen black plane.
+        WindowStyle = WindowStyle.SingleBorderWindow;
+        ResizeMode = ResizeMode.CanResize;
+        WindowState = WindowState.Normal;
+        Width = 1100;
+        Height = 720;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Topmost = false;
         Background = new SolidColorBrush(Color.FromRgb(0x0B, 0x0F, 0x14));
         ShowInTaskbar = true;
-        Content = new ScrollViewer
+
+        var titleBar = new DockPanel { Height = 36, LastChildFill = true };
+        var closeBtn = new Button
+        {
+            Content = "×",
+            Width = 44,
+            FontSize = 18,
+            Background = Brushes.Transparent,
+            Foreground = Brushes.White,
+            BorderThickness = new Thickness(0),
+            Cursor = Cursors.Hand,
+            ToolTip = "Hide to tray (Esc)"
+        };
+        closeBtn.Click += (_, _) => HideToTray();
+        DockPanel.SetDock(closeBtn, Dock.Right);
+        titleBar.Children.Add(closeBtn);
+        titleBar.Children.Add(new TextBlock
+        {
+            Text = "Anchor",
+            Foreground = Brushes.White,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+            FontSize = 14
+        });
+
+        var scroll = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = _grid
+        };
+        DockPanel.SetDock(titleBar, Dock.Top);
+        _root.Children.Add(titleBar);
+        _root.Children.Add(scroll);
+        Content = _root;
+
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                HideToTray();
+                e.Handled = true;
+            }
         };
 
         Closing += (_, e) =>
         {
             if (_forceClose) return;
             e.Cancel = true;
-            Hide();
-            Suspend();
-            CloseToTrayRequested?.Invoke();
+            HideToTray();
         };
 
         StateChanged += (_, _) =>
@@ -68,6 +111,13 @@ internal sealed class ShellWindow : Window
             if (IsVisible) Resume();
             else Suspend();
         };
+    }
+
+    public void HideToTray()
+    {
+        Hide();
+        Suspend();
+        CloseToTrayRequested?.Invoke();
     }
 
     public async Task BootstrapAsync(int layoutPollSec, CancellationToken ct = default)

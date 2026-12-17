@@ -604,15 +604,23 @@ stages:
             f.write("\n")
         print("Baked desktop appsettings (keys not shown). apiBaseUrl=", cfg["apiBaseUrl"])
         PY
+        # Hard clean: self-hosted agents reuse _work/N; stale publish/bin/obj must never be zipped.
+        rm -rf "$OUT" "$(dirname "$ZIP_PATH")"
+        rm -rf desktop/Anchor.Desktop/bin desktop/Anchor.Desktop/obj
         mkdir -p "$OUT" "$(dirname "$ZIP_PATH")"
+        FILE_VERSION="${VERSION_NAME}.0"
+        echo "Publishing Anchor.Desktop ${VERSION_NAME} (FileVersion=${FILE_VERSION}) into clean OUT=$OUT"
         dotnet publish desktop/Anchor.Desktop/Anchor.Desktop.csproj \
           -c Release \
           -r win-x64 \
           --self-contained true \
+          --force \
           -p:PublishSingleFile=false \
           -p:PublishReadyToRun=true \
           -p:EnableWindowsTargeting=true \
           -p:Version="${VERSION_NAME}" \
+          -p:AssemblyVersion="${FILE_VERSION}" \
+          -p:FileVersion="${FILE_VERSION}" \
           -p:InformationalVersion="${VERSION_NAME}" \
           -o "$OUT"
         # Ship UIAutomation beside the exe for reflection domain reads.
@@ -625,18 +633,98 @@ stages:
         else
           echo "##[warning]UIAutomation runtime pack not found; browser domain reads may fall back to process name."
         fi
+        # Gate: refuse to zip unless FileVersion matches this build and shell types are present.
+        export FILE_VERSION
         python3 - <<'PY'
-        import os, zipfile
+        import os, struct, sys, zipfile
+
         out = os.environ["OUT"]
         zip_path = os.environ["ZIP_PATH"]
+        expected = os.environ["FILE_VERSION"]
+        exe = os.path.join(out, "Anchor.Desktop.exe")
+        if not os.path.isfile(exe):
+            print("ERROR: Anchor.Desktop.exe missing from publish output:", out, file=sys.stderr)
+            sys.exit(1)
+
+        def read_pe_file_version(path):
+            with open(path, "rb") as f:
+                data = f.read()
+            if data[:2] != b"MZ":
+                return None
+            marker = "VS_VERSION_INFO".encode("utf-16le")
+            idx = data.find(marker)
+            while idx != -1:
+                window = data[idx:idx + 512]
+                sig_at = window.find(b"\xbd\x04\xef\xfe")
+                if sig_at != -1:
+                    base = idx + sig_at
+                    ms, ls = struct.unpack_from("<II", data, base + 8)
+                    major = (ms >> 16) & 0xFFFF
+                    minor = ms & 0xFFFF
+                    build = (ls >> 16) & 0xFFFF
+                    rev = ls & 0xFFFF
+                    return "%d.%d.%d.%d" % (major, minor, build, rev)
+                idx = data.find(marker, idx + 2)
+            return None
+
+        # Prefer exe apphost stamp; fall back to managed dll (folder publish).
+        candidates = [exe]
+        dll = os.path.join(out, "Anchor.Desktop.dll")
+        if os.path.isfile(dll):
+            candidates.append(dll)
+
+        file_ver = None
+        ver_source = None
+        for cand in candidates:
+            file_ver = read_pe_file_version(cand)
+            if file_ver:
+                ver_source = os.path.basename(cand)
+                break
+
+        print("Published exe size:", os.path.getsize(exe))
+        print("PE FileVersion:", file_ver, "from", ver_source, "expected:", expected)
+        if file_ver != expected:
+            print("ERROR: stale or unstamped exe — FileVersion mismatch; refusing to zip.", file=sys.stderr)
+            sys.exit(1)
+
+        # Prove WPF shell types from this tip are inside publish output (exe and/or dll).
+        needles = (b"ShellWindow", b"WidgetHostControl", b"Anchor.Desktop.Host")
+        found = {n: False for n in needles}
+        for root, _, files in os.walk(out):
+            for name in files:
+                if not name.lower().endswith((".exe", ".dll")):
+                    continue
+                path = os.path.join(root, name)
+                try:
+                    with open(path, "rb") as f:
+                        blob = f.read()
+                except OSError:
+                    continue
+                for n in needles:
+                    if not found[n] and n in blob:
+                        found[n] = True
+                if all(found.values()):
+                    break
+            if all(found.values()):
+                break
+        missing = [n.decode() for n, ok in found.items() if not ok]
+        if missing:
+            print("ERROR: published output missing shell marker(s):", ", ".join(missing), file=sys.stderr)
+            sys.exit(1)
+        print("Shell markers present: ShellWindow, WidgetHostControl, Anchor.Desktop.Host")
+
+        file_count = 0
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for root, _, files in os.walk(out):
                 for name in files:
                     full = os.path.join(root, name)
                     zf.write(full, arcname=os.path.relpath(full, out))
-        print("Wrote", zip_path, "size", os.path.getsize(zip_path))
+                    file_count += 1
+        print("Wrote", zip_path, "files", file_count, "size", os.path.getsize(zip_path))
         PY
         ls -lh "$ZIP_PATH"
+        echo "Publish output top-level:"
+        ls -lh "$OUT" | head -40
       displayName: 'Publish and zip Anchor.Desktop'
       env:
         kubernetesNamespace: $(kubernetesNamespace)
