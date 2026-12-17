@@ -4,6 +4,8 @@ using System.Windows.Media;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
 using FontFamily = System.Windows.Media.FontFamily;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using VerticalAlignment = System.Windows.VerticalAlignment;
 
 namespace Anchor.Desktop;
 
@@ -92,8 +94,7 @@ internal static class UiGlyphs
             FontSize = size,
             Foreground = brush ?? new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF7)),
             VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            TextOptions = new TextOptions { TextFormattingMode = TextFormattingMode.Display }
+            HorizontalAlignment = HorizontalAlignment.Center
         };
     }
 
