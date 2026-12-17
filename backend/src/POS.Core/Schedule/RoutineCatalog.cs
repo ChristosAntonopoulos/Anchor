@@ -40,19 +40,21 @@ public static class RoutineCatalog
         EndTime: "22:15",
         TriggerHour: 21,
         TriggerMinute: 30,
-        TotalSeconds: 1800,
+        TotalSeconds: 1920,
         Steps:
         [
             new RoutineStep("screens", "Screens down", 300, "Dim lights. Close feeds and chats. Lower brightness. Phone face-down."),
             new RoutineStep("read", "Short read", 480, "Read a few calm pages. No feeds."),
             new RoutineStep("brush", "Brush teeth", 180, "Wash up / brush teeth gently."),
             new RoutineStep("breathe", "Quiet breath", 180, "Soft nose inhale count four, longer exhale count six. Two quiet rounds."),
+            new RoutineStep("prep_checklist", "Prep for tomorrow", 120, "Tick every prep item. Ready unlocks when all are done.", "prep_checklist"),
             new RoutineStep("close", "Tomorrow first step", 660, "Write one small first step for tomorrow. Phone charging away from bed."),
         ],
         ShorterSteps:
         [
             new RoutineStep("screens", "Screens down", 300, "Close screens. Phone face-down."),
             new RoutineStep("breathe", "Quiet breath", 180, "Two quiet breath rounds."),
+            new RoutineStep("prep_checklist", "Prep for tomorrow", 120, "Tick every prep item. Ready unlocks when all are done.", "prep_checklist"),
             new RoutineStep("close", "Tomorrow first step", 660, "One tomorrow step. Phone away."),
         ]);
 
@@ -106,4 +108,9 @@ public sealed record UnifiedRoutine(
     }
 }
 
-public sealed record RoutineStep(string Id, string Title, int Seconds, string Command);
+public sealed record RoutineStep(
+    string Id,
+    string Title,
+    int Seconds,
+    string Command,
+    string Type = "");

@@ -42,6 +42,10 @@ object HardcoreLockPrefs {
     private const val KEY_FRICTION_PASS_UNTIL = "frictionPassUntilMs"
     private const val KEY_FRICTION_PASS_PKG = "frictionPassPkg"
 
+    // Mandatory morning/night routine lock-in (reuse phone-lock redirect path)
+    private const val KEY_ROUTINE_LOCK = "routineLockActive"
+    private const val KEY_ROUTINE_MODE = "routineLockMode"
+
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -377,5 +381,22 @@ object HardcoreLockPrefs {
             .putLong(KEY_ENDS_AT, endsAtMs)
             .putBoolean(KEY_UNTIL_CHECKLIST, false)
             .apply()
+    }
+
+    fun isRoutineLockActive(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ROUTINE_LOCK, false)
+
+    /** morning | night */
+    fun routineLockMode(context: Context): String =
+        prefs(context).getString(KEY_ROUTINE_MODE, "").orEmpty()
+
+    fun setRoutineLock(context: Context, active: Boolean, mode: String?) {
+        val editor = prefs(context).edit().putBoolean(KEY_ROUTINE_LOCK, active)
+        if (active && !mode.isNullOrBlank()) {
+            editor.putString(KEY_ROUTINE_MODE, mode.trim().lowercase())
+        } else if (!active) {
+            editor.remove(KEY_ROUTINE_MODE)
+        }
+        editor.apply()
     }
 }

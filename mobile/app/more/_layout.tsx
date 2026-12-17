@@ -59,6 +59,12 @@ export default function MoreLayout() {
         }}
       />
       <Stack.Screen
+        name="prep-items"
+        options={{
+          title: 'Prep for tomorrow',
+        }}
+      />
+      <Stack.Screen
         name="distraction-guard"
         options={{
           title: 'Distraction Guard',

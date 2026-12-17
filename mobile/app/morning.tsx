@@ -11,15 +11,14 @@ import { MotivationPlaylistPlayer } from '../components/motivation/MotivationPla
 import { MorningMotivationBackground } from '../components/motivation/MorningMotivationBackground';
 import { useMorningModeStore } from '../store/useMorningModeStore';
 import { useTaskStore } from '../store/useTaskStore';
+import { useReadyCooldown } from '../hooks/useReadyCooldown';
 import {
   COPY,
-  STEP_SECONDS,
   currentCommand,
   currentStepTitle,
   currentSubtext,
   formatClock,
   formatMorningTriggerLabel,
-  primaryLabel,
   progressMeta,
   stepProgressRatio,
   stepRemainingSeconds,
@@ -27,17 +26,20 @@ import {
 import {
   enterMorningImmersive,
   exitMorningImmersive,
-  setMorningPinEnabled,
   speakMorning,
-  startMorningPin,
   stopMorningSpeech,
 } from '../services/morningModeNative';
-import { getRuntimeStepClipCount, getRuntimeStepSeconds } from '../utils/routineRuntime';
+import { getRuntimeStepClipCount } from '../utils/routineRuntime';
 import {
   hydrateMorningTtsPreference,
   isMorningTtsEnabled,
   setMorningTtsEnabled,
 } from '../utils/morningTtsPreference';
+import {
+  armMandatoryRoutineLock,
+  clearMandatoryRoutineLock,
+  tryRoutineEmergencyPass,
+} from '../utils/routineLock';
 
 export default function MorningScreen() {
   const router = useRouter();
@@ -48,11 +50,17 @@ export default function MorningScreen() {
   const hydrate = useMorningModeStore((s) => s.hydrate);
   const startTestRun = useMorningModeStore((s) => s.startTestRun);
   const prepareFirstTask = useMorningModeStore((s) => s.prepareFirstTask);
-  const askHelp = useMorningModeStore((s) => s.askHelp);
   const fetchTasks = useTaskStore((s) => s.fetchTasks);
   const prepared = useRef(false);
   const testStarted = useRef(false);
   const [ttsEnabled, setTtsEnabled] = useState(false);
+
+  const mandatoryActive =
+    !isTestRun && !session.testRun && (session.status === 'ACTIVE' || session.status === 'PAUSED');
+  const cooldown = useReadyCooldown(
+    session.status === 'ACTIVE' ? `${session.currentStep}:${session.currentSubstep}` : null,
+    session.status === 'ACTIVE'
+  );
 
   useEffect(() => {
     if (isTestRun) {
@@ -72,15 +80,24 @@ export default function MorningScreen() {
         router.replace('/(tabs)');
         return true;
       }
-      dispatch({ type: 'endEarly' });
+      // Mandatory: no exit via back.
       return true;
     });
     return () => {
       back.remove();
       stopMorningSpeech();
+      void clearMandatoryRoutineLock();
       void exitMorningImmersive();
     };
   }, [dispatch, fetchTasks, hydrate, isTestRun, router, startTestRun]);
+
+  useEffect(() => {
+    if (!mandatoryActive) {
+      void clearMandatoryRoutineLock();
+      return;
+    }
+    void armMandatoryRoutineLock('morning');
+  }, [mandatoryActive]);
 
   useEffect(() => {
     if (session.status !== 'ACTIVE') return;
@@ -92,6 +109,7 @@ export default function MorningScreen() {
 
   useEffect(() => {
     if ((session.status === 'COMPLETED' || session.status === 'ENDED_EARLY') && session.localDate) {
+      void clearMandatoryRoutineLock();
       void exitMorningImmersive();
       router.replace(isTestRun || session.testRun ? '/more/settings' : '/(tabs)');
     }
@@ -107,8 +125,7 @@ export default function MorningScreen() {
   const remaining = stepRemainingSeconds(session);
   const command = currentCommand(session);
   const sub = currentSubtext(session);
-  const settle = session.currentStep === 'settle' && session.helpText !== COPY.settleStopped;
-  const primary = primaryLabel(session);
+  const settle = session.currentStep === 'settle';
   const waiting = session.status === 'NOT_DUE' || session.status === 'WAITING_FOR_FIRST_UNLOCK';
   const startGate = session.status === 'READY';
   const winOffer = session.winOffer === true;
@@ -123,19 +140,8 @@ export default function MorningScreen() {
     speakMorning(command);
   }, [command, session.currentStep, session.status, ttsEnabled]);
 
-  const onPrimary = () => {
-    if (session.status === 'PAUSED' && session.currentStep !== 'settle') {
-      dispatch({ type: 'resume' });
-      return;
-    }
-    if (settle && !session.chimePlayed) {
-      dispatch({ type: 'pause' });
-      return;
-    }
-    if (session.status === 'PAUSED' && settle) {
-      dispatch({ type: 'resume' });
-      return;
-    }
+  const onReady = () => {
+    if (!cooldown.ready) return;
     dispatch({ type: 'ready' });
   };
 
@@ -144,6 +150,17 @@ export default function MorningScreen() {
     setTtsEnabled(next);
     void setMorningTtsEnabled(next);
     if (!next) stopMorningSpeech();
+  };
+
+  const onEmergencyLongPress = async () => {
+    if (isTestRun || session.testRun) {
+      dispatch({ type: 'confirmEnd' });
+      return;
+    }
+    const ok = await tryRoutineEmergencyPass();
+    if (ok) {
+      dispatch({ type: 'confirmEnd' });
+    }
   };
 
   if (waiting) {
@@ -211,9 +228,6 @@ export default function MorningScreen() {
       <View style={styles.root}>
         <StatusBar hidden />
         <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-          <View style={styles.top}>
-            <Text style={styles.kicker}>{COPY.title}</Text>
-          </View>
           <View style={styles.center}>
             <Text style={styles.greeting}>{COPY.winTitle}</Text>
             <Text style={styles.promise}>{COPY.winPrompt}</Text>
@@ -236,12 +250,9 @@ export default function MorningScreen() {
       <StatusBar hidden />
       <MorningMotivationBackground active={session.status === 'ACTIVE'} />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.top}>
+        <Pressable onLongPress={() => void onEmergencyLongPress()} delayLongPress={5000} style={styles.top}>
           <MorningStepDots index={progress.index} total={progress.total} label={progress.label} />
-          <Pressable onPress={toggleVoice} hitSlop={12}>
-            <Text style={styles.voiceToggle}>{ttsEnabled ? COPY.voiceOn : COPY.voiceOff}</Text>
-          </Pressable>
-        </View>
+        </Pressable>
 
         {settle ? (
           <View style={styles.center}>
@@ -249,9 +260,6 @@ export default function MorningScreen() {
             <MorningProgressRing progress={ringProgress} label={formatClock(remaining)} />
             <Text style={styles.command}>{command}</Text>
             <MorningBreath enabled={session.breathingEnabled} />
-            <Pressable onPress={() => dispatch({ type: 'pause' })} hitSlop={16}>
-              <Text style={styles.ghost}>{session.status === 'PAUSED' ? COPY.resume : COPY.pause}</Text>
-            </Pressable>
           </View>
         ) : (
           <View style={styles.center}>
@@ -259,84 +267,18 @@ export default function MorningScreen() {
             <Text style={styles.stepTitle}>{stepTitle}</Text>
             <Text style={styles.command}>{command}</Text>
             {sub ? <Text style={styles.sub}>{sub}</Text> : null}
-            {session.currentStep === 'settle' && session.helpText === COPY.settleStopped ? (
-              <Pressable onPress={() => dispatch({ type: 'quietAlternative' })} style={styles.secondaryBtn}>
-                <Text style={styles.secondaryText}>{COPY.sitQuietly}</Text>
-              </Pressable>
-            ) : null}
           </View>
         )}
 
         <View style={styles.actions}>
-          {!settle || session.chimePlayed || session.helpText === COPY.settleStopped ? (
-            <Pressable style={styles.primary} onPress={onPrimary}>
-              <Text style={styles.primaryText}>
-                {session.status === 'PAUSED' && !settle ? COPY.resume : primary}
-              </Text>
-            </Pressable>
-          ) : null}
-          <View style={styles.row}>
-            <Pressable onPress={() => dispatch({ type: session.status === 'PAUSED' ? 'resume' : 'pause' })}>
-              <Text style={styles.ghost}>{session.status === 'PAUSED' ? COPY.resume : COPY.pause}</Text>
-            </Pressable>
-            <Pressable onPress={() => dispatch({ type: 'skip' })}>
-              <Text style={styles.ghost}>{COPY.skip}</Text>
-            </Pressable>
-            <Pressable onPress={() => void askHelp()}>
-              <Text style={styles.ghost}>{COPY.help}</Text>
-            </Pressable>
-            {session.currentStep === 'task' || session.currentStep === 'move' || session.currentStep === 'brush' ? (
-              <Pressable onPress={() => dispatch({ type: session.currentStep === 'task' ? 'otherTask' : 'easier' })}>
-                <Text style={styles.ghost}>{session.currentStep === 'task' ? COPY.other : COPY.easier}</Text>
-              </Pressable>
-            ) : null}
-            {remaining <= 0 && session.currentStep !== 'water' ? (
-              <Pressable onPress={() => dispatch({ type: 'extend' })}>
-                <Text style={styles.ghost}>{COPY.extend}</Text>
-              </Pressable>
-            ) : null}
-            {settle ? (
-              <Pressable onPress={() => dispatch({ type: 'toggleBreathing' })}>
-                <Text style={styles.ghost}>{session.breathingEnabled ? COPY.hideBreath : COPY.showBreath}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
-
-        {session.confirmEnd ? (
-          <View style={styles.confirm}>
-            <Text style={styles.sub}>{COPY.endConfirm}</Text>
-            <Pressable onPress={() => dispatch({ type: 'confirmEnd' })}>
-              <Text style={styles.danger}>{COPY.endYes}</Text>
-            </Pressable>
-            <Pressable onPress={() => dispatch({ type: 'cancelEnd' })}>
-              <Text style={styles.ghost}>{COPY.endNo}</Text>
-            </Pressable>
-          </View>
-        ) : (
           <Pressable
-            onLongPress={() => dispatch({ type: 'endEarly' })}
-            onPress={() => dispatch({ type: 'endEarly' })}
-            hitSlop={12}
-            style={styles.endWrap}
+            style={[styles.primary, !cooldown.ready ? styles.primaryDisabled : null]}
+            onPress={onReady}
+            disabled={!cooldown.ready}
           >
-            <Text style={styles.end}>{COPY.end}</Text>
+            <Text style={styles.primaryText}>{cooldown.label}</Text>
           </Pressable>
-        )}
-        <Pressable
-          onLongPress={async () => {
-            const next = !session.pinEnabled;
-            dispatch({ type: 'setPin', enabled: next });
-            await setMorningPinEnabled(next);
-            if (next) await startMorningPin();
-          }}
-        >
-          <Text style={styles.pinHint}>
-            {session.currentStep === 'task'
-              ? `${formatClock(getRuntimeStepSeconds('morning').task ?? STEP_SECONDS.task)}`
-              : ' '}
-          </Text>
-        </Pressable>
+        </View>
       </SafeAreaView>
     </View>
   );
@@ -423,20 +365,13 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
     alignItems: 'center',
   },
+  primaryDisabled: {
+    opacity: 0.55,
+  },
   primaryText: {
     color: colors.onPrimary,
     fontSize: 20,
     fontWeight: typography.fontWeight.semibold,
-  },
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.m,
-    justifyContent: 'center',
-  },
-  ghost: {
-    color: colors.textMuted,
-    fontSize: 16,
   },
   secondaryBtn: {
     alignSelf: 'center',
@@ -451,27 +386,5 @@ const styles = StyleSheet.create({
   secondaryText: {
     color: colors.textSecondary,
     fontSize: 16,
-  },
-  confirm: {
-    gap: spacing.s,
-    paddingBottom: spacing.s,
-    alignItems: 'center',
-  },
-  danger: {
-    color: colors.danger,
-    fontSize: 16,
-  },
-  endWrap: {
-    alignSelf: 'center',
-    paddingVertical: spacing.s,
-  },
-  end: {
-    color: colors.textMuted,
-    fontSize: 12,
-    opacity: 0.55,
-  },
-  pinHint: {
-    color: 'transparent',
-    height: 8,
   },
 });

@@ -25,6 +25,7 @@ type Native = {
     checklistRemaining: number;
     remainingSeconds: number | null;
   }>;
+  setRoutineLock?(active: boolean, mode?: string | null): Promise<boolean>;
 };
 
 const native: Native | undefined =
@@ -103,4 +104,13 @@ export async function endNativeFocus(finishedNote?: string) {
 
 export async function openNativeScanKey(purpose: string = 'unlock') {
   return native?.openScanKey(purpose) ?? false;
+}
+
+/** Mandatory morning/night lock-in (Accessibility bounce + pin). */
+export async function setRoutineLock(active: boolean, mode?: 'morning' | 'night'): Promise<boolean> {
+  try {
+    return Boolean(await native?.setRoutineLock?.(active, mode ?? null));
+  } catch {
+    return false;
+  }
 }

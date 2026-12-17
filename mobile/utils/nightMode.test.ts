@@ -127,7 +127,7 @@ test('stopping breathe early records actual duration and is not punished', () =>
   assert.equal(session.helpText, COPY.breatheStopped);
 });
 
-test('bad-day shorter path is screens then breathe then close', () => {
+test('bad-day shorter path is screens then breathe then prep then close', () => {
   let session = reduceNight(emptyWaiting(night(21, 30)), { type: 'unlock', fromUserPresent: true }, night(21, 30));
   session = reduceNight(session, { type: 'useShorter' }, night(21, 31));
   assert.equal(session.shorter, true);
@@ -139,6 +139,8 @@ test('bad-day shorter path is screens then breathe then close', () => {
   assert.equal(session.currentStep, 'breathe');
   session = { ...session, chimePlayed: true, stepElapsedAtAnchor: STEP_SECONDS.breathe, stepElapsedSeconds: STEP_SECONDS.breathe };
   session = reduceNight(session, { type: 'ready' }, night(21, 35));
+  assert.equal(session.currentStep, 'prep_checklist');
+  session = reduceNight(session, { type: 'ready' }, night(21, 36));
   assert.equal(session.currentStep, 'close');
 });
 

@@ -417,6 +417,27 @@ public static class MongoDbConfiguration
             new CreateIndexModel<POS.Core.Entities.Motivation.MotivationSettings>(
                 Builders<POS.Core.Entities.Motivation.MotivationSettings>.IndexKeys.Ascending(x => x.UserId),
                 new CreateIndexOptions { Unique = true }));
+
+        var routineSettings = database.GetCollection<POS.Core.Entities.Routine.RoutineSettings>("routineSettings");
+        routineSettings.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Routine.RoutineSettings>(
+                Builders<POS.Core.Entities.Routine.RoutineSettings>.IndexKeys.Ascending(x => x.UserId),
+                new CreateIndexOptions { Unique = true }));
+
+        var prepItems = database.GetCollection<POS.Core.Entities.Prep.PrepItem>("prepItems");
+        prepItems.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Prep.PrepItem>(
+                Builders<POS.Core.Entities.Prep.PrepItem>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.Order)));
+
+        var prepDays = database.GetCollection<POS.Core.Entities.Prep.PrepDayState>("prepDayStates");
+        prepDays.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Prep.PrepDayState>(
+                Builders<POS.Core.Entities.Prep.PrepDayState>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.LocalDate),
+                new CreateIndexOptions { Unique = true }));
     }
 
     /// <summary>

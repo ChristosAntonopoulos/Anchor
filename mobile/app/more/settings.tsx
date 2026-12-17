@@ -314,6 +314,26 @@ export default function SettingsScreen() {
                   </View>
                 </LinearGradient>
               </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.settingItem}
+                onPress={() => router.push('/more/prep-items' as any)}
+                accessibilityRole="button"
+                accessibilityLabel="Open Prep for tomorrow"
+              >
+                <LinearGradient
+                  colors={[colors.surface, colors.surface]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.settingCard}
+                >
+                  <View style={styles.settingContent}>
+                    <Text style={styles.settingLabel}>Prep for tomorrow</Text>
+                    <Text style={styles.settingDescription}>
+                      Add, rename, reorder, or delete evening prep checklist items
+                    </Text>
+                  </View>
+                </LinearGradient>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.section}>

@@ -26,6 +26,7 @@ public class RoutineDefinitionService
     {
         await EnsureOneAsync(userId, RoutineCatalog.Morning, ct);
         await EnsureOneAsync(userId, RoutineCatalog.Night, ct);
+        await EnsurePrepChecklistAsync(userId, ct);
     }
 
     public async Task<List<UnifiedRoutineDto>> ListAsync(string userId, CancellationToken ct = default)
@@ -112,6 +113,8 @@ public class RoutineDefinitionService
                 Seconds = Math.Max(1, step.Seconds),
                 Command = step.Command ?? string.Empty,
                 Order = list.Count,
+                Type = step.Type?.Trim() ?? string.Empty,
+                Count = step.Count < 0 ? 0 : step.Count,
             });
         }
         else
@@ -119,6 +122,8 @@ public class RoutineDefinitionService
             if (step.Title != null) existing.Title = step.Title.Trim();
             if (step.Seconds > 0) existing.Seconds = step.Seconds;
             if (step.Command != null) existing.Command = step.Command;
+            if (step.Type != null) existing.Type = step.Type.Trim();
+            if (step.Count > 0) existing.Count = step.Count;
         }
 
         NormalizeOrder(list);
@@ -210,6 +215,61 @@ public class RoutineDefinitionService
     }
 
     /// <summary>
+    /// Append prep_checklist to existing night routines when missing (does not rewrite other steps).
+    /// </summary>
+    private async Task EnsurePrepChecklistAsync(string userId, CancellationToken ct)
+    {
+        var def = await _context.RoutineDefinitions
+            .Find(d => d.UserId == userId && d.Key == "night")
+            .FirstOrDefaultAsync(ct);
+        if (def == null)
+            return;
+
+        var changed = false;
+        changed |= InsertPrepChecklist(def.Steps);
+        changed |= InsertPrepChecklist(def.ShorterSteps);
+        if (!changed)
+            return;
+
+        def.TotalSeconds = def.Steps.Sum(s => Math.Max(0, s.Seconds));
+        def.UpdatedAt = DateTime.UtcNow;
+        await _context.RoutineDefinitions.ReplaceOneAsync(d => d.Id == def.Id, def, cancellationToken: ct);
+        await SyncLinkedScheduleDefinitionAsync(userId, def, ct);
+        _logger.LogInformation("Ensured prep_checklist on night routine for user {UserId}", userId);
+    }
+
+    private static bool InsertPrepChecklist(List<RoutineStepData> steps)
+    {
+        if (steps.Any(s => string.Equals(s.Id, "prep_checklist", StringComparison.OrdinalIgnoreCase)))
+        {
+            foreach (var s in steps.Where(s =>
+                         string.Equals(s.Id, "prep_checklist", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (string.IsNullOrWhiteSpace(s.Type))
+                    s.Type = "prep_checklist";
+            }
+
+            return false;
+        }
+
+        var step = new RoutineStepData
+        {
+            Id = "prep_checklist",
+            Title = "Prep for tomorrow",
+            Seconds = 120,
+            Command = "Tick every prep item. Ready unlocks when all are done.",
+            Type = "prep_checklist",
+        };
+        var closeIdx = steps.FindIndex(s => string.Equals(s.Id, "close", StringComparison.OrdinalIgnoreCase));
+        if (closeIdx >= 0)
+            steps.Insert(closeIdx, step);
+        else
+            steps.Add(step);
+        NormalizeOrder(steps);
+        return true;
+    }
+
+    /// <summary>
     /// Mirror step titles onto the matching schedule definition when present.
     /// Never creates schedule rows here — schedule seed-if-missing owns that.
     /// Does not overwrite FixedStartTime / FixedEndTime (assistant sets those explicitly).
@@ -253,6 +313,7 @@ public class RoutineDefinitionService
                 Seconds = s.Seconds,
                 Command = s.Command,
                 Order = i,
+                Type = s.Type ?? string.Empty,
             }).ToList(),
             ShorterSteps = catalog.ShorterSteps.Select((s, i) => new RoutineStepData
             {
@@ -261,6 +322,7 @@ public class RoutineDefinitionService
                 Seconds = s.Seconds,
                 Command = s.Command,
                 Order = i,
+                Type = s.Type ?? string.Empty,
             }).ToList(),
             CreatedAt = DateTime.UtcNow,
         };
@@ -309,6 +371,7 @@ public class RoutineDefinitionService
                 Title = s.Title,
                 Seconds = Math.Max(1, s.Seconds),
                 Command = s.Command ?? string.Empty,
+                Type = s.Type ?? string.Empty,
             }).ToList();
         }
 
