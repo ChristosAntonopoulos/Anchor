@@ -80,7 +80,7 @@ internal sealed class TrayAppContext : ApplicationContext
 
         _tray = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = AppIcon.WinForms,
             Visible = true,
             Text = "Anchor Desktop"
         };
@@ -155,20 +155,27 @@ internal sealed class TrayAppContext : ApplicationContext
         menu.Opening += (_, _) =>
         {
             menu.Items.Clear();
-            menu.Items.Add($"Lock: {(_lockActive ? "ON" : "off")} {_lockReason}".Trim());
-            menu.Items.Add($"Focus: {(_focusActive ? "ON" : "off")}");
-            menu.Items.Add($"On-track: {_scoreText}");
-            menu.Items.Add($"Caps: {_capsText}");
-            menu.Items.Add($"Habit/penalty: {_habitText}");
-            menu.Items.Add($"Foreground: {_foreground.CurrentKey}");
-            menu.Items.Add($"Online: {(_api.LastOnline ? "yes" : "no")}");
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Pin, $"Lock: {(_lockActive ? "ON" : "off")} {_lockReason}".Trim(), "•"));
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Play, $"Focus: {(_focusActive ? "ON" : "off")}", "•"));
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.CheckMark, $"On-track: {_scoreText}", "•"));
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Settings, $"Caps: {_capsText}", "•"));
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Calendar, $"Habit/penalty: {_habitText}", "•"));
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.OpenFile, $"Foreground: {_foreground.CurrentKey}", "•"));
+            menu.Items.Add(UiGlyphs.Tray(
+                _api.LastOnline ? UiGlyphs.Cloud : UiGlyphs.CloudOffline,
+                $"Online: {(_api.LastOnline ? "yes" : "no")}",
+                _api.LastOnline ? "✓" : "!"));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Show home", null, (_, _) => _home.ShowHomeFromTray());
-            menu.Items.Add("Exit home layer", null, (_, _) => _home.ExitHomeLayer());
-            menu.Items.Add("Show Anchor", null, (_, _) => _home.ShowWindowMode());
-            menu.Items.Add("Pin current app", null, (_, _) => _ = _home.PinCurrentAppAsync());
-            menu.Items.Add("Refresh status", null, (_, _) => _ = SafePollStatusAsync("menu"));
-            var auto2 = new ToolStripMenuItem("Start with Windows") { Checked = _config.Autostart, CheckOnClick = true };
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Home, "Show home", "⌂"), null, (_, _) => _home.ShowHomeFromTray());
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Cancel, "Exit home layer", "×"), null, (_, _) => _home.ExitHomeLayer());
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.OpenFolder, "Show Anchor", "▣"), null, (_, _) => _home.ShowWindowMode());
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Pin, "Pin current app", "*"), null, (_, _) => _ = _home.PinCurrentAppAsync());
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Refresh, "Refresh status", "↻"), null, (_, _) => _ = SafePollStatusAsync("menu"));
+            var auto2 = new ToolStripMenuItem(UiGlyphs.Tray(UiGlyphs.Settings, "Start with Windows", "⚙"))
+            {
+                Checked = _config.Autostart,
+                CheckOnClick = true
+            };
             auto2.CheckedChanged += (_, _) =>
             {
                 _config.Autostart = auto2.Checked;
@@ -176,9 +183,36 @@ internal sealed class TrayAppContext : ApplicationContext
                 Autostart.SetEnabled(_config.Autostart);
             };
             menu.Items.Add(auto2);
-            menu.Items.Add("Exit", null, (_, _) => ExitThread());
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.PowerButton, "Exit", "⏻"), null, (_, _) => ExitThread());
+            TryApplyTrayMenuGlyphFont(menu);
         };
         return menu;
+    }
+
+    private static void TryApplyTrayMenuGlyphFont(ContextMenuStrip menu)
+    {
+        try
+        {
+            // WinForms can paint MDL2 / Fluent if installed; otherwise glyphs fall back via UiGlyphs.Tray.
+            foreach (var name in new[] { UiGlyphs.FontFluent, UiGlyphs.FontMdl2, "Segoe UI Symbol" })
+            {
+                try
+                {
+                    using var probe = new Font(name, 9f);
+                    if (string.Equals(probe.Name, name, StringComparison.OrdinalIgnoreCase)
+                        || probe.Name.Contains("Segoe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        menu.Font = new Font(name, 9f);
+                        return;
+                    }
+                }
+                catch { /* try next */ }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("TryApplyTrayMenuGlyphFont", ex);
+        }
     }
 
     private void OnSecond()

@@ -192,6 +192,7 @@ internal sealed class HomeLayerController : IDisposable
                 {
                     created = new HomeLayerWindow(_layouts, _registry, _dataHub, _bus, _pins);
                     created.ExitHomeRequested += ExitHomeLayer;
+                    created.ShownAndRendered += OnHomeShownAndRendered;
                     if (isPrimary)
                         created.PinDock.PinCurrentAppRequested += () => _ = PinCurrentAppAsync();
                     System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(created);
@@ -243,12 +244,16 @@ internal sealed class HomeLayerController : IDisposable
 
             _healthTimer.Interval = Math.Max(5_000, _healthCheckSec * 1000);
             _healthTimer.Start();
+            // Raised Win11 uses HWND_BOTTOM (same as F1) — keep z-order / Win+D recovery alive.
             if (anyBottom || PrimaryHome?.IsBottomMode == true) _bottomTimer.Start();
 
             _healthySinceUtc = DateTime.UtcNow;
+            if (PrimaryHome?.ContentHasRendered == true)
+                ClearStartingMarkerIfHealthy();
+            // Safety net if ContentRendered was missed.
             _ = Task.Run(async () =>
             {
-                await Task.Delay(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
                 ClearStartingMarkerIfHealthy();
             });
         }
@@ -684,6 +689,12 @@ internal sealed class HomeLayerController : IDisposable
             _ => DesktopAttacher.AttachMode.Auto
         };
 
+    private void OnHomeShownAndRendered()
+    {
+        // Clear home.starting as soon as the home is shown + rendered (not after a long delay).
+        ClearStartingMarkerIfHealthy();
+    }
+
     private void MarkStarting()
     {
         try
@@ -700,7 +711,12 @@ internal sealed class HomeLayerController : IDisposable
         {
             if (PrimaryHome == null || !PrimaryHome.IsVisible) return;
             if (File.Exists(StartingMarker))
+            {
                 File.Delete(StartingMarker);
+                AppLog.Info(
+                    $"HomeLayer cleared home.starting widgets={PrimaryHome.LastWidgetCount} " +
+                    $"pins={PrimaryHome.LastPinCount} rendered={PrimaryHome.ContentHasRendered}");
+            }
             if (File.Exists(CrashCountPath))
                 File.Delete(CrashCountPath);
         }

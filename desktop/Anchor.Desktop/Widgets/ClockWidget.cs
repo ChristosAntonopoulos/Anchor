@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Color = System.Windows.Media.Color;
+using Orientation = System.Windows.Controls.Orientation;
 using System.Windows.Threading;
 using Anchor.Desktop.Sdk;
 
@@ -30,6 +31,24 @@ internal sealed class ClockWidget : IWidget
         }
 
         var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16) };
+        var titleRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        var clockGlyph = UiGlyphs.Icon(UiGlyphs.Clock, 14, new SolidColorBrush(Color.FromRgb(0x8B, 0x98, 0xA8)));
+        if (!UiGlyphs.HasGlyphFont())
+            clockGlyph.Text = "◷";
+        titleRow.Children.Add(clockGlyph);
+        titleRow.Children.Add(new TextBlock
+        {
+            Text = "  Clock",
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x8B, 0x98, 0xA8)),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        panel.Children.Add(titleRow);
         _time = new TextBlock
         {
             FontSize = 48,

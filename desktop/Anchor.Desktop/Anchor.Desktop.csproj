@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
-    <ApplicationIcon />
+    <ApplicationIcon>Assets\anchor.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>Anchor.Desktop</AssemblyName>
     <RootNamespace>Anchor.Desktop</RootNamespace>
@@ -35,6 +35,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\chime.wav" Condition="Exists('Assets\chime.wav')" />
+    <EmbeddedResource Include="Assets\anchor.ico" Condition="Exists('Assets\anchor.ico')" LogicalName="Anchor.Desktop.Assets.anchor.ico" />
     <None Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

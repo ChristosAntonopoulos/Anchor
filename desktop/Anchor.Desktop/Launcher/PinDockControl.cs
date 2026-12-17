@@ -91,12 +91,14 @@ internal sealed class PinDockControl : Border
             _row.Children.Add(BuildPinButton(pin, resolved));
         }
 
+        var addGlyph = UiGlyphs.Icon(UiGlyphs.Add, 20, new SolidColorBrush(Color.FromRgb(0x8B, 0x98, 0xA8)));
+        if (!UiGlyphs.HasGlyphFont())
+            addGlyph.Text = "+";
         var addBtn = new WpfButton
         {
-            Content = "+",
+            Content = addGlyph,
             Width = 48,
             Height = 48,
-            FontSize = 22,
             Margin = new Thickness(6, 0, 0, 0),
             Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x22, 0x2C)),
             Foreground = new SolidColorBrush(Color.FromRgb(0x8B, 0x98, 0xA8)),
@@ -105,6 +107,16 @@ internal sealed class PinDockControl : Border
             ToolTip = "Add pin"
         };
         addBtn.Click += (_, _) => PickAndPin();
+
+        var addMenu = new ContextMenu();
+        addMenu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.OpenFile, "Browse…", "+"), PickAndPin));
+        addMenu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.Pin, "Pin current app", "*"), () => RequestPinCurrentApp()));
+        addBtn.MouseRightButtonUp += (_, e) =>
+        {
+            addMenu.PlacementTarget = addBtn;
+            addMenu.IsOpen = true;
+            e.Handled = true;
+        };
         _row.Children.Add(addBtn);
     }
 
@@ -207,12 +219,12 @@ internal sealed class PinDockControl : Border
     private void ShowPinMenu(PinDto pin, FrameworkElement anchor)
     {
         var menu = new ContextMenu();
-        menu.Items.Add(MakeItem("Open", () =>
+        menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.Play, "Open", ">"), () =>
         {
             if (!AppLauncher.Launch(pin, out var err))
                 ShowToast(err ?? "Launch failed");
         }));
-        menu.Items.Add(MakeItem("Open file location", () =>
+        menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.OpenFolder, "Open file location", "…"), () =>
         {
             var (path, missing) = AppLauncher.ResolveTarget(pin);
             if (missing || path == null)
@@ -229,7 +241,7 @@ internal sealed class PinDockControl : Border
             }
             catch (Exception ex) { AppLog.Error("Open file location", ex); }
         }));
-        menu.Items.Add(MakeItem("Rename", async () =>
+        menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.Rename, "Rename", "#"), async () =>
         {
             var name = Prompt("Rename pin", pin.Label);
             if (string.IsNullOrWhiteSpace(name)) return;
@@ -238,7 +250,7 @@ internal sealed class PinDockControl : Border
         }));
         if (pin.Missing)
         {
-            menu.Items.Add(MakeItem("Locate…", async () =>
+            menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.OpenFile, "Locate…", "?"), async () =>
             {
                 var dlg = new WpfOpenFileDialog
                 {
@@ -251,10 +263,10 @@ internal sealed class PinDockControl : Border
             }));
         }
         menu.Items.Add(new Separator());
-        menu.Items.Add(MakeItem("Move left", async () => await MovePinAsync(pin.Id, -1)));
-        menu.Items.Add(MakeItem("Move right", async () => await MovePinAsync(pin.Id, +1)));
+        menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.Back, "Move left", "<"), async () => await MovePinAsync(pin.Id, -1)));
+        menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.Forward, "Move right", ">"), async () => await MovePinAsync(pin.Id, +1)));
         menu.Items.Add(new Separator());
-        menu.Items.Add(MakeItem("Unpin", async () =>
+        menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.Delete, "Unpin", "x"), async () =>
         {
             var set = await _store.DeleteAsync(pin.Id).ConfigureAwait(true);
             if (set != null) Render(set);
@@ -266,7 +278,14 @@ internal sealed class PinDockControl : Border
 
     private static MenuItem MakeItem(string header, Action action)
     {
-        var item = new MenuItem { Header = header };
+        var item = new MenuItem
+        {
+            Header = header,
+            FontFamily = UiGlyphs.HasGlyphFont() ? UiGlyphs.GlyphFamily : SystemFonts.MessageFontFamily
+        };
+        // Header mixes glyph + text — use Fluent/MDL2 only for the glyph portion via default UI font stack.
+        if (UiGlyphs.HasGlyphFont())
+            item.FontFamily = new FontFamily($"Segoe UI, {UiGlyphs.FontFluent}, {UiGlyphs.FontMdl2}");
         item.Click += (_, _) =>
         {
             try { action(); }

@@ -38,13 +38,20 @@ internal sealed class HomeLayerWindow : Window
     private bool _bottomMode;
     private DesktopAttacher.MonitorBounds? _monitor;
     private int _verifyFails;
+    private int _lastWidgetCount;
+    private int _lastPinCount;
+    private bool _contentRendered;
 
     public IntPtr Hwnd { get; private set; }
     public IntPtr AttachedHost => _host;
     public bool IsBottomMode => _bottomMode;
     public IntPtr DefView => _defView;
     public PinDockControl PinDock => _dock;
+    public int LastWidgetCount => _lastWidgetCount;
+    public int LastPinCount => _lastPinCount;
+    public bool ContentHasRendered => _contentRendered;
     public event Action? ExitHomeRequested;
+    public event Action? ShownAndRendered;
 
     public HomeLayerWindow(
         LayoutService layouts,
@@ -70,6 +77,8 @@ internal sealed class HomeLayerWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         Background = new SolidColorBrush(Color.FromRgb(0x0B, 0x0F, 0x14));
         Focusable = false;
+        if (AppIcon.Wpf != null)
+            Icon = AppIcon.Wpf;
 
         _statusBanner.Text = "Loading…";
         _statusBanner.Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF7));
@@ -97,6 +106,12 @@ internal sealed class HomeLayerWindow : Window
         Content = _root;
 
         SourceInitialized += OnSourceInitialized;
+        ContentRendered += (_, _) =>
+        {
+            _contentRendered = true;
+            try { ShownAndRendered?.Invoke(); }
+            catch (Exception ex) { AppLog.Error("HomeLayerWindow.ShownAndRendered", ex); }
+        };
         Closing += (_, e) =>
         {
             if (_forceClose) return;
@@ -138,11 +153,22 @@ internal sealed class HomeLayerWindow : Window
             try
             {
                 var pos = Marshal.PtrToStructure<NativeMethods.WINDOWPOS>(lParam);
+                var changed = false;
+                // Never allow Topmost.
                 if (pos.hwndInsertAfter == NativeMethods.HWND_TOPMOST)
                 {
                     pos.hwndInsertAfter = NativeMethods.HWND_BOTTOM;
-                    Marshal.StructureToPtr(pos, lParam, false);
+                    changed = true;
                 }
+                // Raised / F1: pin HWND_BOTTOM whenever z-order is being changed.
+                if (_bottomMode && (pos.flags & NativeMethods.SWP_NOZORDER) == 0
+                    && pos.hwndInsertAfter != NativeMethods.HWND_BOTTOM)
+                {
+                    pos.hwndInsertAfter = NativeMethods.HWND_BOTTOM;
+                    changed = true;
+                }
+                if (changed)
+                    Marshal.StructureToPtr(pos, lParam, false);
             }
             catch { /* ignore */ }
         }
@@ -164,30 +190,37 @@ internal sealed class HomeLayerWindow : Window
         if (Hwnd == IntPtr.Zero)
             Hwnd = new WindowInteropHelper(this).EnsureHandle();
 
-        Left = monitor.X;
-        Top = monitor.Y;
-        Width = monitor.Width;
-        Height = monitor.Height;
+        // Work area — PinDock sits above the taskbar (not under it on full monitor rect).
+        Left = monitor.WorkX;
+        Top = monitor.WorkY;
+        Width = Math.Max(320, monitor.WorkW);
+        Height = Math.Max(240, monitor.WorkH);
 
         var result = _attacher.Attach(Hwnd, mode, out _host);
-        _bottomMode = result == DesktopAttacher.AttachResult.BottomWindow
+        // Raised Win11 path is top-level HWND_BOTTOM (same z-order maintenance as F1).
+        _bottomMode = result is DesktopAttacher.AttachResult.BottomWindow
+                                   or DesktopAttacher.AttachResult.AttachedRaised
                       || mode == DesktopAttacher.AttachMode.Bottom;
 
         var desk = _attacher.FindDesktopHost();
         _defView = desk?.DefView ?? IntPtr.Zero;
 
-        if (result is DesktopAttacher.AttachResult.AttachedRaised or DesktopAttacher.AttachResult.AttachedClassic)
+        if (result == DesktopAttacher.AttachResult.AttachedClassic)
         {
-            _attacher.PositionOnMonitor(Hwnd, _host, monitor);
+            _attacher.PositionOnWorkArea(Hwnd, _host, monitor);
         }
-        else if (result == DesktopAttacher.AttachResult.BottomWindow || mode == DesktopAttacher.AttachMode.Bottom)
+        else if (_bottomMode)
         {
-            _bottomMode = true;
             NativeMethods.SetWindowPos(
                 Hwnd, NativeMethods.HWND_BOTTOM,
-                monitor.X, monitor.Y, monitor.Width, monitor.Height,
+                monitor.WorkX, monitor.WorkY, monitor.WorkW, monitor.WorkH,
                 NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
         }
+
+        AppLog.Info(
+            $"HomeLayerWindow positioned work=({monitor.WorkX},{monitor.WorkY} {monitor.WorkW}x{monitor.WorkH}) " +
+            $"monitor=({monitor.X},{monitor.Y} {monitor.Width}x{monitor.Height}) " +
+            $"result={result} bottom={_bottomMode} hwnd=0x{Hwnd.ToInt64():X}");
 
         return result;
     }
@@ -202,13 +235,13 @@ internal sealed class HomeLayerWindow : Window
         }
         _verifyFails = 0;
 
-        // Re-assert bottom when in F1 and desktop is foreground.
+        // Re-assert bottom when in F1/raised and desktop is foreground.
         if (_bottomMode && _monitor != null)
         {
             _attacher.PlaceBottom(Hwnd);
             NativeMethods.SetWindowPos(
                 Hwnd, NativeMethods.HWND_BOTTOM,
-                _monitor.X, _monitor.Y, _monitor.Width, _monitor.Height,
+                _monitor.WorkX, _monitor.WorkY, _monitor.WorkW, _monitor.WorkH,
                 NativeMethods.SWP_NOACTIVATE);
         }
 
@@ -224,17 +257,17 @@ internal sealed class HomeLayerWindow : Window
         {
             NativeMethods.SetWindowPos(
                 Hwnd, NativeMethods.HWND_BOTTOM,
-                monitor.X, monitor.Y, monitor.Width, monitor.Height,
+                monitor.WorkX, monitor.WorkY, monitor.WorkW, monitor.WorkH,
                 NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
         }
         else
         {
-            _attacher.PositionOnMonitor(Hwnd, _host, monitor);
+            _attacher.PositionOnWorkArea(Hwnd, _host, monitor);
         }
-        Left = monitor.X;
-        Top = monitor.Y;
-        Width = monitor.Width;
-        Height = monitor.Height;
+        Left = monitor.WorkX;
+        Top = monitor.WorkY;
+        Width = Math.Max(320, monitor.WorkW);
+        Height = Math.Max(240, monitor.WorkH);
     }
 
     public async Task BootstrapAsync(int layoutPollSec, bool dockEnabled, bool dockOnly = false, CancellationToken ct = default)
@@ -251,8 +284,22 @@ internal sealed class HomeLayerWindow : Window
             }
             var pins = await _pins.LoadAsync(ct).ConfigureAwait(true);
             _dock.Render(pins);
+            _lastPinCount = pins.Pins.Count;
             ClearStatus();
-            AppLog.Info("home shown");
+            AppLog.Info(
+                $"home shown widgets={_lastWidgetCount} pins={_lastPinCount} " +
+                $"hwnd=0x{Hwnd.ToInt64():X} bottom={_bottomMode} " +
+                $"work={(_monitor == null ? "?" : $"{_monitor.WorkX},{_monitor.WorkY} {_monitor.WorkW}x{_monitor.WorkH}")}");
+            // Force a render pass so ContentRendered / crash-guard clear can fire promptly.
+            try
+            {
+                Dispatcher.Invoke(DispatcherPriority.Loaded, () => { });
+                Dispatcher.Invoke(DispatcherPriority.Render, () => { });
+            }
+            catch { /* ignore */ }
+            _contentRendered = true;
+            try { ShownAndRendered?.Invoke(); }
+            catch (Exception ex) { AppLog.Error("HomeLayerWindow.ShownAndRendered", ex); }
         }
         catch (Exception ex)
         {
@@ -282,7 +329,11 @@ internal sealed class HomeLayerWindow : Window
         {
             await Dispatcher.InvokeAsync(() =>
             {
-                try { _dock.Render(p); }
+                try
+                {
+                    _dock.Render(p);
+                    _lastPinCount = p.Pins.Count;
+                }
                 catch (Exception ex) { AppLog.Error("home pins poll", ex); }
             });
         }, ct);
@@ -367,6 +418,8 @@ internal sealed class HomeLayerWindow : Window
             _hosts.Add(host);
             await host.BindAsync(p.Id, p.Type, p.Settings, ct).ConfigureAwait(true);
         }
+
+        _lastWidgetCount = _hosts.Count;
     }
 
     public void Suspend()

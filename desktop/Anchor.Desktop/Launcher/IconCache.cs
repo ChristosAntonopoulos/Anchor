@@ -57,7 +57,7 @@ internal sealed class IconCache
             ImageSource? src = null;
             try
             {
-                src = ExtractIcon(targetPath);
+                src = ExtractIconSolid(targetPath);
                 if (src != null)
                     Persist(pinId, src);
             }
@@ -77,14 +77,102 @@ internal sealed class IconCache
         });
     }
 
-    private static ImageSource? ExtractIcon(string? path)
+    /// <summary>
+    /// High-res solid icon: IShellItemImageFactory @256 → ExtractIconEx → SHGetFileInfo.
+    /// </summary>
+    private static ImageSource? ExtractIconSolid(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path) || (!File.Exists(path) && !Directory.Exists(path)))
+        if (string.IsNullOrWhiteSpace(path))
             return null;
 
+        path = Environment.ExpandEnvironmentVariables(path!);
+        if (!File.Exists(path) && !Directory.Exists(path))
+            return null;
+
+        return TryShellItemImageFactory(path)
+               ?? TryExtractIconEx(path)
+               ?? TryShGetFileInfo(path);
+    }
+
+    private static ImageSource? TryShellItemImageFactory(string path)
+    {
+        IntPtr pUnk = IntPtr.Zero;
+        IntPtr hbm = IntPtr.Zero;
+        try
+        {
+            var iid = typeof(NativeMethods.IShellItemImageFactory).GUID;
+            var hr = NativeMethods.SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out pUnk);
+            if (hr != 0 || pUnk == IntPtr.Zero)
+                return null;
+
+            var factory = (NativeMethods.IShellItemImageFactory)Marshal.GetObjectForIUnknown(pUnk);
+            factory.GetImage(
+                new NativeMethods.SIZE(256, 256),
+                NativeMethods.SIIGBF_ICONONLY | NativeMethods.SIIGBF_BIGGERSIZEOK,
+                out hbm);
+            if (hbm == IntPtr.Zero)
+            {
+                factory.GetImage(
+                    new NativeMethods.SIZE(256, 256),
+                    NativeMethods.SIIGBF_RESIZETOFIT | NativeMethods.SIIGBF_BIGGERSIZEOK,
+                    out hbm);
+            }
+            if (hbm == IntPtr.Zero) return null;
+
+            var src = Imaging.CreateBitmapSourceFromHBitmap(
+                hbm,
+                IntPtr.Zero,
+                Int32Rect.Empty,
+                BitmapSizeOptions.FromEmptyOptions());
+            src.Freeze();
+            return src;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (hbm != IntPtr.Zero)
+                NativeMethods.DeleteObject(hbm);
+            if (pUnk != IntPtr.Zero)
+                Marshal.Release(pUnk);
+        }
+    }
+
+    private static ImageSource? TryExtractIconEx(string path)
+    {
+        IntPtr[] large = [IntPtr.Zero];
+        IntPtr[] small = [IntPtr.Zero];
+        try
+        {
+            var count = NativeMethods.ExtractIconEx(path, 0, large, small, 1);
+            if (count == 0 || large[0] == IntPtr.Zero)
+                return null;
+
+            var src = Imaging.CreateBitmapSourceFromHIcon(
+                large[0],
+                Int32Rect.Empty,
+                BitmapSizeOptions.FromEmptyOptions());
+            src.Freeze();
+            return src;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (large[0] != IntPtr.Zero) NativeMethods.DestroyIcon(large[0]);
+            if (small[0] != IntPtr.Zero) NativeMethods.DestroyIcon(small[0]);
+        }
+    }
+
+    private static ImageSource? TryShGetFileInfo(string path)
+    {
         var shinfo = new NativeMethods.SHFILEINFO();
         var h = NativeMethods.SHGetFileInfo(
-            path!,
+            path,
             0,
             ref shinfo,
             (uint)Marshal.SizeOf<NativeMethods.SHFILEINFO>(),

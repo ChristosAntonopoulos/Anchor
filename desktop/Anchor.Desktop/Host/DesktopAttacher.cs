@@ -1,8 +1,9 @@
 namespace Anchor.Desktop.Host;
 
 /// <summary>
-/// Finds Progman/WorkerW and attaches a WPF hwnd as a desktop child above icons.
-/// Supports raised (24H2) and classic hierarchies; never TopMost.
+/// Finds Progman/WorkerW and places the home hwnd as a desktop layer above icons.
+/// Raised Win11 24H2+/26H2: top-level WS_POPUP at HWND_BOTTOM (never WS_CHILD+WS_EX_LAYERED into Progman).
+/// Classic: child of WorkerW/icon host. Never TopMost.
 /// </summary>
 internal sealed class DesktopAttacher
 {
@@ -91,12 +92,15 @@ internal sealed class DesktopAttacher
             {
                 Detach(hwnd);
                 PlaceBottom(hwnd);
+                LogAttach("bottom", raised: false, hwnd, host: IntPtr.Zero, null);
                 return AttachResult.BottomWindow;
             }
 
             var desk = FindDesktopHost();
             if (desk == null) return AttachResult.Failed;
 
+            // Forced workerw: classic path even on raised hosts (escape hatch).
+            // Forced progman / auto+raised: never SetParent WS_CHILD+LAYERED into Progman.
             var useRaised = mode switch
             {
                 AttachMode.Progman => true,
@@ -104,10 +108,18 @@ internal sealed class DesktopAttacher
                 _ => desk.Raised
             };
 
-            if (useRaised || desk.Raised)
-                return AttachRaised(hwnd, desk, out host) ? AttachResult.AttachedRaised : AttachResult.Failed;
+            if (useRaised)
+            {
+                if (!AttachRaisedBottom(hwnd, desk, out host))
+                    return AttachResult.Failed;
+                LogAttach("raised-bottom", desk.Raised, hwnd, host, desk);
+                return AttachResult.AttachedRaised;
+            }
 
-            return AttachClassic(hwnd, desk, out host) ? AttachResult.AttachedClassic : AttachResult.Failed;
+            if (!AttachClassic(hwnd, desk, out host))
+                return AttachResult.Failed;
+            LogAttach("classic-workerw", desk.Raised, hwnd, host, desk);
+            return AttachResult.AttachedClassic;
         }
         catch (Exception ex)
         {
@@ -116,46 +128,46 @@ internal sealed class DesktopAttacher
         }
     }
 
-    private static bool AttachRaised(IntPtr hwnd, DesktopHost desk, out IntPtr host)
+    /// <summary>
+    /// Win11 24H2+/26H2 raised Progman: keep WPF as a top-level WS_POPUP.
+    /// Do NOT SetParent as WS_CHILD+WS_EX_LAYERED into Progman — that breaks WPF compositing
+    /// while covering DefView (blank home). Pin HWND_BOTTOM; optionally own to Progman via
+    /// GWLP_HWNDPARENT (no WS_CHILD) so Win+D lands on home without SetParent.
+    /// </summary>
+    private static bool AttachRaisedBottom(IntPtr hwnd, DesktopHost desk, out IntPtr host)
     {
         host = desk.Progman;
-        // WS_CHILD + layered before SetParent (Microsoft / Lively note for 24H2).
+
+        // Ensure top-level popup — never WS_CHILD into raised Progman.
+        if (NativeMethods.GetParent(hwnd) != IntPtr.Zero)
+            NativeMethods.SetParent(hwnd, IntPtr.Zero);
+
         var style = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_STYLE).ToInt64();
-        style = (style & ~NativeMethods.WS_POPUP) | NativeMethods.WS_CHILD | NativeMethods.WS_CLIPSIBLINGS | NativeMethods.WS_CLIPCHILDREN;
+        style = (style & ~NativeMethods.WS_CHILD) | NativeMethods.WS_POPUP
+                | NativeMethods.WS_CLIPCHILDREN | NativeMethods.WS_CLIPSIBLINGS;
         NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWL_STYLE, (IntPtr)style);
 
         var ex = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
-        ex |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW;
-        ex &= ~(NativeMethods.WS_EX_TOPMOST | NativeMethods.WS_EX_APPWINDOW);
+        ex |= NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW;
+        ex &= ~(NativeMethods.WS_EX_TOPMOST | NativeMethods.WS_EX_APPWINDOW | NativeMethods.WS_EX_LAYERED);
         NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)ex);
-        NativeMethods.SetLayeredWindowAttributes(hwnd, 0, 255, NativeMethods.LWA_ALPHA);
 
-        NativeMethods.SetParent(hwnd, desk.Progman);
-
-        // Z-order: just above DefView (icons), still under normal app windows.
-        if (desk.DefView != IntPtr.Zero)
+        // Owner link (not child parenting) — helps Win+D keep us with the desktop.
+        try
         {
-            var prev = NativeMethods.GetWindow(desk.DefView, NativeMethods.GW_HWNDPREV);
-            if (prev != IntPtr.Zero)
-            {
-                NativeMethods.SetWindowPos(
-                    hwnd, prev, 0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
-            }
-            else
-            {
-                NativeMethods.SetWindowPos(
-                    hwnd, NativeMethods.HWND_TOP, 0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
-            }
+            NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWLP_HWNDPARENT, desk.Progman);
         }
-        else
+        catch (Exception exOwner)
         {
-            NativeMethods.SetWindowPos(
-                hwnd, NativeMethods.HWND_TOP, 0, 0, 0, 0,
-                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+            AppLog.Error("DesktopAttacher.GWLP_HWNDPARENT", exOwner);
         }
 
+        NativeMethods.SetWindowPos(
+            hwnd, NativeMethods.HWND_BOTTOM, 0, 0, 0, 0,
+            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW
+            | NativeMethods.SWP_FRAMECHANGED);
+
+        NativeMethods.ShowWindow(hwnd, NativeMethods.SW_SHOWNOACTIVATE);
         return true;
     }
 
@@ -188,14 +200,19 @@ internal sealed class DesktopAttacher
     public void PlaceBottom(IntPtr hwnd)
     {
         ApplyNoActivateStyles(hwnd);
-        // Ensure top-level popup for F1.
+        // Ensure top-level popup for F1 / raised-bottom.
         var style = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_STYLE).ToInt64();
         style = (style & ~NativeMethods.WS_CHILD) | NativeMethods.WS_POPUP | NativeMethods.WS_CLIPCHILDREN | NativeMethods.WS_CLIPSIBLINGS;
         NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWL_STYLE, (IntPtr)style);
 
+        var ex = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
+        ex &= ~NativeMethods.WS_EX_LAYERED;
+        NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)ex);
+
         NativeMethods.SetWindowPos(
             hwnd, NativeMethods.HWND_BOTTOM, 0, 0, 0, 0,
             NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+        NativeMethods.ShowWindow(hwnd, NativeMethods.SW_SHOWNOACTIVATE);
     }
 
     public void Detach(IntPtr hwnd)
@@ -206,6 +223,13 @@ internal sealed class DesktopAttacher
             var parent = NativeMethods.GetParent(hwnd);
             if (parent != IntPtr.Zero)
                 NativeMethods.SetParent(hwnd, IntPtr.Zero);
+
+            // Clear owner link if we set GWLP_HWNDPARENT to Progman.
+            try
+            {
+                NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWLP_HWNDPARENT, IntPtr.Zero);
+            }
+            catch { /* ignore */ }
 
             var style = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_STYLE).ToInt64();
             style = (style & ~NativeMethods.WS_CHILD) | NativeMethods.WS_POPUP;
@@ -233,21 +257,36 @@ internal sealed class DesktopAttacher
             if (hwnd == IntPtr.Zero || !NativeMethods.IsWindow(hwnd)) return false;
             if (!NativeMethods.IsWindowVisible(hwnd))
             {
+                // Survive Win+D / Show Desktop: re-show at HWND_BOTTOM.
                 NativeMethods.ShowWindow(hwnd, NativeMethods.SW_SHOWNOACTIVATE);
+                if (bottomMode)
+                    PlaceBottom(hwnd);
                 if (!NativeMethods.IsWindowVisible(hwnd)) return false;
             }
 
             if (bottomMode)
             {
-                // Bottom mode: just ensure visible and not TopMost.
+                // Bottom / raised-bottom: visible, not TopMost, pinned to HWND_BOTTOM.
                 var ex = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
                 if ((ex & NativeMethods.WS_EX_TOPMOST) != 0)
                 {
                     NativeMethods.SetWindowPos(
                         hwnd, NativeMethods.HWND_NOTOPMOST, 0, 0, 0, 0,
                         NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
-                    PlaceBottom(hwnd);
                 }
+
+                PlaceBottom(hwnd);
+
+                // Keep owner link to Progman when host is known (raised path).
+                if (expectedHost != IntPtr.Zero && NativeMethods.IsWindow(expectedHost))
+                {
+                    try
+                    {
+                        NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWLP_HWNDPARENT, expectedHost);
+                    }
+                    catch { /* ignore */ }
+                }
+
                 return true;
             }
 
@@ -296,14 +335,23 @@ internal sealed class DesktopAttacher
         }
     }
 
-    public void PositionOnMonitor(IntPtr hwnd, IntPtr parent, MonitorBounds monitor)
+    /// <summary>Position to the monitor work area so the pin dock sits above the taskbar.</summary>
+    public void PositionOnWorkArea(IntPtr hwnd, IntPtr parent, MonitorBounds monitor)
     {
         try
         {
-            int x = monitor.X, y = monitor.Y, w = monitor.Width, h = monitor.Height;
-            if (parent != IntPtr.Zero && NativeMethods.IsWindow(parent))
+            int x = monitor.WorkX, y = monitor.WorkY, w = monitor.WorkW, h = monitor.WorkH;
+            if (w <= 0 || h <= 0)
             {
-                var pt = new NativeMethods.POINT(monitor.X, monitor.Y);
+                x = monitor.X;
+                y = monitor.Y;
+                w = monitor.Width;
+                h = monitor.Height;
+            }
+
+            if (parent != IntPtr.Zero && NativeMethods.IsWindow(parent) && NativeMethods.GetParent(hwnd) == parent)
+            {
+                var pt = new NativeMethods.POINT(x, y);
                 NativeMethods.ScreenToClient(parent, ref pt);
                 x = pt.X;
                 y = pt.Y;
@@ -315,7 +363,7 @@ internal sealed class DesktopAttacher
         }
         catch (Exception ex)
         {
-            AppLog.Error("DesktopAttacher.PositionOnMonitor", ex);
+            AppLog.Error("DesktopAttacher.PositionOnWorkArea", ex);
         }
     }
 
@@ -359,5 +407,13 @@ internal sealed class DesktopAttacher
         }
 
         return list;
+    }
+
+    private static void LogAttach(string strategy, bool raised, IntPtr hwnd, IntPtr host, DesktopHost? desk)
+    {
+        AppLog.Info(
+            $"DesktopAttacher attach strategy={strategy} osBuild={NativeMethods.GetOsBuildString()} " +
+            $"raised={raised} hwnd=0x{hwnd.ToInt64():X} host=0x{host.ToInt64():X} " +
+            $"progman=0x{(desk?.Progman.ToInt64() ?? 0):X} defView=0x{(desk?.DefView.ToInt64() ?? 0):X}");
     }
 }
