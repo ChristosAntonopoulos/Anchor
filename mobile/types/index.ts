@@ -38,6 +38,14 @@ export type {
   TaskPlanSuggestion,
 } from './execution';
 
+export type {
+  Note,
+  NoteSource,
+  CreateNoteRequest,
+  UpdateNoteRequest,
+  ListNotesParams,
+} from './notes';
+
 // CBT Types
 export interface AutomaticThought {
   text: string;

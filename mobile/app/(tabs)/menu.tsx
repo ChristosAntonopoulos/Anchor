@@ -263,13 +263,20 @@ export default function SystemsScreen() {
         </View>
 
         <Text style={styles.section}>Reflect</Text>
-        <SystemTile
-          icon="journal"
-          title="Weekly review"
-          status={weeklyStatus}
-          wide
-          onPress={() => router.push('/more/weekly-review' as any)}
-        />
+        <View style={styles.row}>
+          <SystemTile
+            icon="journal"
+            title="Notes"
+            status="By date · night filter"
+            onPress={() => router.push('/more/notes' as any)}
+          />
+          <SystemTile
+            icon="journal"
+            title="Weekly review"
+            status={weeklyStatus}
+            onPress={() => router.push('/more/weekly-review' as any)}
+          />
+        </View>
 
         <TouchableOpacity
           style={styles.settings}

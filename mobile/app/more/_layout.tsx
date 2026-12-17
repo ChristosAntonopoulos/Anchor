@@ -35,6 +35,18 @@ export default function MoreLayout() {
         }}
       />
       <Stack.Screen
+        name="notes"
+        options={{
+          title: 'Notes',
+        }}
+      />
+      <Stack.Screen
+        name="notes/[id]"
+        options={{
+          title: 'Note',
+        }}
+      />
+      <Stack.Screen
         name="settings"
         options={{
           title: 'Settings',
