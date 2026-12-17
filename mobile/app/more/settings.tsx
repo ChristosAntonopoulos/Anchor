@@ -293,6 +293,30 @@ export default function SettingsScreen() {
             </View>
 
             <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Motivation</Text>
+              <TouchableOpacity
+                style={styles.settingItem}
+                onPress={() => router.push('/more/motivation' as any)}
+                accessibilityRole="button"
+                accessibilityLabel="Open Motivation clips"
+              >
+                <LinearGradient
+                  colors={[colors.surface, colors.surface]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.settingCard}
+                >
+                  <View style={styles.settingContent}>
+                    <Text style={styles.settingLabel}>Motivation</Text>
+                    <Text style={styles.settingDescription}>
+                      Import clips from a URL, reorder playlist, morning background audio
+                    </Text>
+                  </View>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.section}>
               <Text style={styles.sectionTitle}>Modes</Text>
               <View style={styles.settingItem}>
                 <LinearGradient

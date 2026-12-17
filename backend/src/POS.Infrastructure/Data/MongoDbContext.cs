@@ -164,6 +164,9 @@ public class MongoDbContext
     public IMongoCollection<MotivationClip> MotivationClips =>
         _database.GetCollection<MotivationClip>("motivationClips");
 
+    public IMongoCollection<MotivationSettings> MotivationSettings =>
+        _database.GetCollection<MotivationSettings>("motivationSettings");
+
     public IMongoCollection<Note> Notes =>
         _database.GetCollection<Note>("notes");
 

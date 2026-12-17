@@ -8,6 +8,7 @@ import { MorningBreath } from '../components/morning/MorningBreath';
 import { MorningProgressRing } from '../components/morning/MorningProgressRing';
 import { MorningStepDots } from '../components/morning/MorningStepDots';
 import { MotivationPlaylistPlayer } from '../components/motivation/MotivationPlaylistPlayer';
+import { MorningMotivationBackground } from '../components/motivation/MorningMotivationBackground';
 import { useMorningModeStore } from '../store/useMorningModeStore';
 import { useTaskStore } from '../store/useTaskStore';
 import {
@@ -169,6 +170,7 @@ export default function MorningScreen() {
         <StatusBar hidden />
         <MotivationPlaylistPlayer
           count={getRuntimeStepClipCount('morning', 'motivation_video')}
+          shuffle
           onComplete={() => dispatch({ type: 'ready' })}
           showClose={false}
         />
@@ -232,6 +234,7 @@ export default function MorningScreen() {
   return (
     <View style={styles.root}>
       <StatusBar hidden />
+      <MorningMotivationBackground active={session.status === 'ACTIVE'} />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.top}>
           <MorningStepDots index={progress.index} total={progress.total} label={progress.label} />
