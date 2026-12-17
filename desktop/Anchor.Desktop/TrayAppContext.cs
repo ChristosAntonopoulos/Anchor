@@ -38,6 +38,8 @@ internal sealed class TrayAppContext : ApplicationContext
     private string _habitText = "—";
     private int _pollFailStreak;
     private bool _pollInFlight;
+    private bool _statusOk;
+    private bool _shellKiosk;
     private readonly System.Windows.Forms.Timer _pollRetryTimer = new() { Interval = 3_000 };
 
     public TrayAppContext()
@@ -48,11 +50,19 @@ internal sealed class TrayAppContext : ApplicationContext
         _dataHub = new DataHub(_api);
         _layouts = new LayoutService(_api);
 
-        // Always rewrite an existing Run value to this exe (unstick Downloads\… paths),
-        // then honor config for create/delete.
-        Autostart.RewriteExistingPath();
+        // Autostart only when config says true — never re-add Run key when false.
         if (_config.Autostart)
             Autostart.SetEnabled(true);
+        else
+            Autostart.SetEnabled(false);
+
+        _overlay.UnlockWithCodeRequested += TryUnlockWithCodeAsync;
+        _overlay.EmergencyPassRequested += TryEmergencyPassAsync;
+        _overlay.FailsafeHideRequested += () =>
+        {
+            AppLog.Info("Overlay failsafe hide — clearing local lock display state");
+            _statusOk = false;
+        };
 
         _tray = new NotifyIcon
         {
@@ -107,6 +117,9 @@ internal sealed class TrayAppContext : ApplicationContext
                     _startupDelaySec = Math.Clamp(d, 0, 120);
                 if (JsonUtil.TryInt(c, "layoutPollSec", out var p))
                     _layoutPollSec = Math.Clamp(p, 15, 600);
+                // Fullscreen/kiosk ONLY when shell-config explicitly enables it.
+                _shellKiosk = (JsonUtil.TryBool(c, "fullscreen", out var fs) && fs)
+                    || (JsonUtil.TryBool(c, "kiosk", out var k) && k);
             }
 
             if (_startupDelaySec > 0)
@@ -117,6 +130,8 @@ internal sealed class TrayAppContext : ApplicationContext
         catch (Exception ex)
         {
             AppLog.Error("StartShellWhenReadyAsync", ex);
+            // Config/API failure → normal window, never kiosk.
+            _shellKiosk = false;
             try { ShowShell(); }
             catch (Exception ex2) { AppLog.Error("ShowShell fallback", ex2); }
         }
@@ -134,11 +149,12 @@ internal sealed class TrayAppContext : ApplicationContext
                 _ = BootstrapShellAsync(_shell);
             }
 
-            // Never Topmost / never force fullscreen — closable normal window only.
+            // Default non-Topmost; kiosk only if shell-config explicitly enabled.
+            _shell.ApplyShellConfig(_shellKiosk);
             _shell.Topmost = false;
             if (!_shell.IsVisible)
                 _shell.Show();
-            if (_shell.WindowState == System.Windows.WindowState.Minimized)
+            if (!_shellKiosk && _shell.WindowState == System.Windows.WindowState.Minimized)
                 _shell.WindowState = System.Windows.WindowState.Normal;
             _shell.Activate();
             _shell.Resume();
@@ -276,11 +292,20 @@ internal sealed class TrayAppContext : ApplicationContext
             {
                 ApplyStatus(s);
                 _onTrack.ApplyConfig(s);
+                _statusOk = true;
+            }
+            else
+            {
+                // Failed/empty status — never show overlay from a bad call.
+                _statusOk = false;
+                HideOverlaySafe();
             }
         }
         catch (Exception ex)
         {
             AppLog.Error("PollStatusAsync status", ex);
+            _statusOk = false;
+            HideOverlaySafe();
             throw;
         }
 
@@ -404,6 +429,13 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private void EvaluateOverlay()
     {
+        // Never on startup / never without a successful status snapshot.
+        if (!_statusOk)
+        {
+            HideOverlaySafe();
+            return;
+        }
+
         var key = _foreground.CurrentKey;
         var allowlisted = !string.IsNullOrEmpty(key) && (
             _allowlist.Contains(key)
@@ -411,28 +443,106 @@ internal sealed class TrayAppContext : ApplicationContext
             || _allowlist.Contains(_foreground.CurrentProcess + ".exe"));
 
         var capHit = !string.IsNullOrEmpty(key) && _capLocked.Contains(key);
-        var shouldBlock = !allowlisted && (_lockActive || _focusActive || capHit);
+
+        // Overlay only for a clear, server-backed lock reason — not blank/unknown.
+        string? reason = null;
+        int? remaining = _remainingSeconds;
+        if (_lockActive && !string.IsNullOrWhiteSpace(_lockReason))
+            reason = _lockReason.Trim();
+        else if (_focusActive)
+            reason = "Focus session";
+        else if (capHit)
+            reason = $"Daily cap exceeded ({key})";
+
+        var shouldBlock = !allowlisted && reason != null;
 
         if (shouldBlock)
         {
-            var reason = _lockActive
-                ? _lockReason
-                : _focusActive
-                    ? "Focus session"
-                    : $"Daily cap exceeded ({key})";
-            _overlay.UpdateContent(reason, _remainingSeconds);
             if (!_overlay.Visible)
             {
+                _overlay.BeginShowCycle();
                 _overlay.Show();
             }
 
-            NativeMethods.SetWindowPos(_overlay.Handle, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
-                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_SHOWWINDOW);
+            _overlay.UpdateContent(reason!, remaining);
+
+            // Soft topmost once per evaluation — no Alt+Tab-hiding styles.
+            try
+            {
+                NativeMethods.SetWindowPos(
+                    _overlay.Handle,
+                    NativeMethods.HWND_TOPMOST,
+                    0, 0, 0, 0,
+                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_SHOWWINDOW);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("EvaluateOverlay SetWindowPos", ex);
+            }
         }
-        else if (_overlay.Visible)
+        else
         {
-            _overlay.Hide();
+            HideOverlaySafe();
         }
+    }
+
+    private void HideOverlaySafe()
+    {
+        if (!_overlay.Visible) return;
+        try { _overlay.Hide(); }
+        catch (Exception ex) { AppLog.Error("HideOverlaySafe", ex); }
+    }
+
+    private async Task<bool> TryUnlockWithCodeAsync(string code)
+    {
+        // Never log the code value.
+        try
+        {
+            var result = await _api.PostAsync("phone-lock/unlock", new Dictionary<string, object?>
+            {
+                ["override"] = false,
+                ["code"] = code,
+                ["source"] = "desktop_overlay"
+            }).ConfigureAwait(true);
+            if (result is { } s && JsonUtil.IsObject(s))
+            {
+                ApplyStatus(s);
+                _statusOk = true;
+                EvaluateOverlay();
+                return !_lockActive;
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("TryUnlockWithCodeAsync", ex);
+        }
+
+        return false;
+    }
+
+    private async Task<bool> TryEmergencyPassAsync()
+    {
+        try
+        {
+            var result = await _api.PostAsync("phone-lock/emergency-pass", new
+            {
+                source = "desktop_overlay",
+                note = "desktop emergency pass"
+            }).ConfigureAwait(true);
+            if (result is { } s && JsonUtil.IsObject(s))
+            {
+                ApplyStatus(s);
+                _statusOk = true;
+                EvaluateOverlay();
+                return !_lockActive;
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("TryEmergencyPassAsync", ex);
+        }
+
+        return false;
     }
 
     private async Task FlushUsageAsync()
