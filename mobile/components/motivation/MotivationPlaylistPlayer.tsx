@@ -12,6 +12,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { Audio, AVPlaybackStatus, ResizeMode, Video } from 'expo-av';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, typography } from '../../constants/designTokens';
 import { listMotivationClips, motivationStreamUrl } from '../../services/motivationApi';
 import type { MotivationClip } from '../../types/motivation';
@@ -34,14 +35,24 @@ type CellProps = {
   preload: boolean;
   height: number;
   width: number;
+  userMuted: boolean;
   onEnded: () => void;
 };
 
 /**
  * Single full-screen clip cell. Guarantees autoplay on Android (incl. lock):
- * audio mode → muted start → wait ready → play → unmute; retry on stall/error.
+ * audio mode → apply user mute preference → play; retry on stall/error.
+ * Never mutes unless the user explicitly muted (`userMuted`).
  */
-function MotivationClipCell({ clip, active, preload, height, width, onEnded }: CellProps) {
+function MotivationClipCell({
+  clip,
+  active,
+  preload,
+  height,
+  width,
+  userMuted,
+  onEnded,
+}: CellProps) {
   const videoRef = useRef<Video>(null);
   const [paused, setPaused] = useState(false);
   const [buffering, setBuffering] = useState(true);
@@ -49,14 +60,18 @@ function MotivationClipCell({ clip, active, preload, height, width, onEnded }: C
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const retryCount = useRef(0);
-  const unmuted = useRef(false);
   const playAttempt = useRef(0);
+  const userMutedRef = useRef(userMuted);
+  const playTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const uri = motivationStreamUrl(clip.id);
 
   useEffect(() => {
+    userMutedRef.current = userMuted;
+  }, [userMuted]);
+
+  useEffect(() => {
     retryCount.current = 0;
-    unmuted.current = false;
     playAttempt.current = 0;
     setPaused(false);
     setBuffering(true);
@@ -65,23 +80,45 @@ function MotivationClipCell({ clip, active, preload, height, width, onEnded }: C
   }, [clip.id, retryKey]);
 
   useEffect(() => {
+    return () => {
+      if (playTimerRef.current) {
+        clearTimeout(playTimerRef.current);
+        playTimerRef.current = null;
+      }
+    };
+  }, [clip.id, retryKey]);
+
+  const ensureAudioMode = useCallback(async () => {
+    try {
+      await Audio.setAudioModeAsync({
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: false,
+        shouldDuckAndroid: true,
+        playThroughEarpieceAndroid: false,
+      });
+    } catch (e) {
+      console.warn('[motivation] Audio.setAudioModeAsync failed', e);
+    }
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     (async () => {
-      try {
-        await Audio.setAudioModeAsync({
-          playsInSilentModeIOS: true,
-          staysActiveInBackground: false,
-          shouldDuckAndroid: true,
-          playThroughEarpieceAndroid: false,
-        });
-      } catch (e) {
-        console.warn('[motivation] Audio.setAudioModeAsync failed', e);
-      }
+      await ensureAudioMode();
       if (cancelled) return;
     })();
     return () => {
       cancelled = true;
     };
+  }, [ensureAudioMode]);
+
+  const applyMuteState = useCallback(async (v: Video, muted: boolean) => {
+    try {
+      await v.setIsMutedAsync(muted);
+      await v.setVolumeAsync(1);
+    } catch {
+      // ignore — status self-heal will retry
+    }
   }, []);
 
   const forcePlay = useCallback(async () => {
@@ -89,23 +126,29 @@ function MotivationClipCell({ clip, active, preload, height, width, onEnded }: C
     if (!v) return;
     playAttempt.current += 1;
     try {
-      // Muted start unlocks autoplay on Android / lock-screen WebView-like paths.
-      await v.setIsMutedAsync(true);
+      await ensureAudioMode();
+      // Only mute when the user explicitly muted; never force-mute for autoplay.
+      await applyMuteState(v, userMutedRef.current);
       await v.playAsync();
-      if (!unmuted.current) {
-        unmuted.current = true;
-        // Unmute shortly after playback actually starts.
-        setTimeout(() => {
-          void v.setIsMutedAsync(false).catch(() => undefined);
-        }, 120);
-      }
+      await applyMuteState(v, userMutedRef.current);
     } catch (e) {
       console.warn('[motivation] playAsync failed', clip.id, e);
       setError('Could not start playback.');
     }
-  }, [clip.id]);
+  }, [applyMuteState, clip.id, ensureAudioMode]);
+
+  // Keep native mute in sync when the session toggle changes.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !active) return;
+    void applyMuteState(v, userMuted);
+  }, [active, applyMuteState, userMuted]);
 
   useEffect(() => {
+    if (playTimerRef.current) {
+      clearTimeout(playTimerRef.current);
+      playTimerRef.current = null;
+    }
     if (!active) {
       void videoRef.current?.pauseAsync().catch(() => undefined);
       return;
@@ -114,10 +157,16 @@ function MotivationClipCell({ clip, active, preload, height, width, onEnded }: C
       void videoRef.current?.pauseAsync().catch(() => undefined);
       return;
     }
-    const t = setTimeout(() => {
+    playTimerRef.current = setTimeout(() => {
+      playTimerRef.current = null;
       void forcePlay();
     }, 50);
-    return () => clearTimeout(t);
+    return () => {
+      if (playTimerRef.current) {
+        clearTimeout(playTimerRef.current);
+        playTimerRef.current = null;
+      }
+    };
   }, [active, paused, forcePlay, retryKey]);
 
   const scheduleRetry = useCallback(
@@ -157,6 +206,20 @@ function MotivationClipCell({ clip, active, preload, height, width, onEnded }: C
       setBuffering(isBuffering || (!isPlaying && (status.positionMillis ?? 0) < 200));
     } else {
       setBuffering(false);
+    }
+
+    // Self-heal: if playing but mute drift vs user preference, re-apply.
+    if (
+      active &&
+      !paused &&
+      status.isLoaded &&
+      isPlaying &&
+      status.isMuted !== userMutedRef.current
+    ) {
+      const v = videoRef.current;
+      if (v) {
+        void applyMuteState(v, userMutedRef.current);
+      }
     }
 
     // Stall recovery: loaded, should be playing, but not.
@@ -203,7 +266,7 @@ function MotivationClipCell({ clip, active, preload, height, width, onEnded }: C
           resizeMode={ResizeMode.COVER}
           shouldPlay={active && !paused}
           isLooping={false}
-          isMuted={false}
+          isMuted={userMuted}
           volume={1}
           progressUpdateIntervalMillis={200}
           useNativeControls={false}
@@ -259,6 +322,8 @@ export function MotivationPlaylistPlayer({
   const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** Session-level mute; default unmuted; survives swipe between clips. */
+  const [userMuted, setUserMuted] = useState(false);
   const indexRef = useRef(0);
 
   useEffect(() => {
@@ -397,6 +462,7 @@ export function MotivationPlaylistPlayer({
             preload={Math.abs(i - index) === 1}
             height={height}
             width={width}
+            userMuted={userMuted}
             onEnded={onEnded}
           />
         )}
@@ -406,13 +472,29 @@ export function MotivationPlaylistPlayer({
         <Text style={styles.counter}>
           {index + 1} / {clips.length}
         </Text>
-        {showClose && onClose ? (
-          <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close" hitSlop={12}>
-            <Text style={styles.closeGlyph}>✕</Text>
+        <View style={styles.metaActions} pointerEvents="box-none">
+          <Pressable
+            onPress={() => setUserMuted((m) => !m)}
+            style={styles.muteBtn}
+            accessibilityLabel={userMuted ? 'Unmute' : 'Mute'}
+            accessibilityRole="button"
+            hitSlop={12}
+          >
+            <Ionicons
+              name={userMuted ? 'volume-mute' : 'volume-high'}
+              size={22}
+              color="#fff"
+            />
+            <Text style={styles.muteLabel}>{userMuted ? 'Unmute' : 'Mute'}</Text>
           </Pressable>
-        ) : (
-          <View style={{ width: 40 }} />
-        )}
+          {showClose && onClose ? (
+            <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close" hitSlop={12}>
+              <Text style={styles.closeGlyph}>✕</Text>
+            </Pressable>
+          ) : (
+            <View style={{ width: 40 }} />
+          )}
+        </View>
       </View>
     </View>
   );
@@ -486,9 +568,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  metaActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+  },
   counter: {
     color: 'rgba(255,255,255,0.7)',
     fontSize: typography.fontSize.caption,
+  },
+  muteBtn: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  muteLabel: {
+    color: '#fff',
+    fontSize: typography.fontSize.caption,
+    fontWeight: typography.fontWeight.semibold,
   },
   closeBtn: {
     width: 40,
