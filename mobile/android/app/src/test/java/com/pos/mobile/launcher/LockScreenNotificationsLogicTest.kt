@@ -17,17 +17,17 @@ class LockScreenNotificationsLogicTest {
     }
 
     @Test
-    fun muteMeansNoneOrAlarmsOnly() {
+    fun muteMeansPriorityNoneOrAlarmsOnly() {
         assertFalse(LockScreenNotificationsLogic.isMuted(0)) // UNKNOWN
         assertFalse(LockScreenNotificationsLogic.isMuted(1)) // ALL
-        assertFalse(LockScreenNotificationsLogic.isMuted(2)) // PRIORITY / Focus
+        assertTrue(LockScreenNotificationsLogic.isMuted(2)) // PRIORITY — lock Mute
         assertTrue(LockScreenNotificationsLogic.isMuted(3)) // NONE
         assertTrue(LockScreenNotificationsLogic.isMuted(4)) // ALARMS
     }
 
     @Test
-    fun toggleTargetsHardMuteAndFullUnmute() {
-        assertEquals(3, LockScreenNotificationsLogic.nextInterruptionFilter(currentlyMuted = false))
+    fun toggleTargetsPriorityMuteAndFullUnmute() {
+        assertEquals(2, LockScreenNotificationsLogic.nextInterruptionFilter(currentlyMuted = false))
         assertEquals(1, LockScreenNotificationsLogic.nextInterruptionFilter(currentlyMuted = true))
     }
 

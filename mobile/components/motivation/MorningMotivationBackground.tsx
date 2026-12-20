@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Audio, ResizeMode, Video, AVPlaybackStatus } from 'expo-av';
+import { useEventListener } from 'expo';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { colors, spacing, typography } from '../../constants/designTokens';
 import {
   getMotivationSettings,
@@ -15,11 +16,10 @@ type Props = {
 };
 
 /**
- * Hidden expo-av Video used as morning background audio.
+ * Hidden expo-video player used as morning background audio.
  * Plays one random enabled clip when ACTIVE and the API setting is on.
  */
 export function MorningMotivationBackground({ active }: Props) {
-  const videoRef = useRef<Video>(null);
   const [uri, setUri] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [skipped, setSkipped] = useState(false);
@@ -31,18 +31,12 @@ export function MorningMotivationBackground({ active }: Props) {
       setTitle(null);
       setSkipped(false);
       setMuted(false);
-      void videoRef.current?.stopAsync().catch(() => undefined);
       return;
     }
 
     let cancelled = false;
     (async () => {
       try {
-        await Audio.setAudioModeAsync({
-          playsInSilentModeIOS: true,
-          staysActiveInBackground: false,
-          shouldDuckAndroid: true,
-        });
         const [settings, clips] = await Promise.all([
           getMotivationSettings(),
           listMotivationClips(),
@@ -72,51 +66,75 @@ export function MorningMotivationBackground({ active }: Props) {
     };
   }, [active]);
 
-  useEffect(() => {
-    if (!active || skipped) {
-      void videoRef.current?.stopAsync().catch(() => undefined);
-    }
-  }, [active, skipped]);
-
   if (!active || skipped || !uri) return null;
 
-  const onStatus = (status: AVPlaybackStatus) => {
-    if (!status.isLoaded) return;
-    if (status.didJustFinish) {
-      setSkipped(true);
-      setUri(null);
-    }
-  };
+  return (
+    <MorningMotivationPlayer
+      uri={uri}
+      title={title}
+      muted={muted}
+      onToggleMute={() => setMuted((m) => !m)}
+      onSkip={() => {
+        setSkipped(true);
+        setUri(null);
+      }}
+      onEnded={() => {
+        setSkipped(true);
+        setUri(null);
+      }}
+    />
+  );
+}
+
+function MorningMotivationPlayer({
+  uri,
+  title,
+  muted,
+  onToggleMute,
+  onSkip,
+  onEnded,
+}: {
+  uri: string;
+  title: string | null;
+  muted: boolean;
+  onToggleMute: () => void;
+  onSkip: () => void;
+  onEnded: () => void;
+}) {
+  const player = useVideoPlayer(uri, (instance) => {
+    instance.loop = false;
+    instance.muted = muted;
+    instance.volume = 1.0;
+    instance.audioMixingMode = 'doNotMix';
+    instance.play();
+  });
+
+  useEffect(() => {
+    player.muted = muted;
+    player.volume = 1.0;
+    player.audioMixingMode = 'doNotMix';
+  }, [muted, player]);
+
+  useEventListener(player, 'playToEnd', onEnded);
 
   return (
     <View style={styles.wrap} pointerEvents="box-none">
-      <Video
-        ref={videoRef}
+      <VideoView
+        player={player}
         style={styles.hidden}
-        source={{ uri }}
-        resizeMode={ResizeMode.CONTAIN}
-        shouldPlay
-        isMuted={muted}
-        volume={muted ? 0 : 1}
-        useNativeControls={false}
-        onPlaybackStatusUpdate={onStatus}
+        nativeControls={false}
+        contentFit="cover"
+        allowsFullscreen={false}
+        allowsPictureInPicture={false}
       />
       <View style={styles.bar}>
         <Text style={styles.label} numberOfLines={1}>
           {title ?? 'Motivation'}
         </Text>
-        <Pressable onPress={() => setMuted((m) => !m)} hitSlop={10} accessibilityLabel="Mute motivation">
+        <Pressable onPress={onToggleMute} hitSlop={10} accessibilityLabel="Mute motivation">
           <Text style={styles.action}>{muted ? 'Unmute' : 'Mute'}</Text>
         </Pressable>
-        <Pressable
-          onPress={() => {
-            setSkipped(true);
-            setUri(null);
-            void videoRef.current?.stopAsync().catch(() => undefined);
-          }}
-          hitSlop={10}
-          accessibilityLabel="Skip motivation"
-        >
+        <Pressable onPress={onSkip} hitSlop={10} accessibilityLabel="Skip motivation">
           <Text style={styles.action}>Skip</Text>
         </Pressable>
       </View>

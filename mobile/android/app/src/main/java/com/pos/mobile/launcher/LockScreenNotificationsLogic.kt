@@ -13,21 +13,21 @@ object LockScreenNotificationsLogic {
     }
 
     /**
-     * Treat total silence and alarms-only as muted. PRIORITY (Focus) stays "on"
-     * so the icon can mean “notifications are reaching you” vs hard mute.
+     * Treat PRIORITY, total silence, and alarms-only as muted.
+     * Lock-screen Mute uses PRIORITY so STREAM_MUSIC (motivation video) stays audible.
      */
     fun isMuted(interruptionFilter: Int): Boolean {
         // Mirror NotificationManager constants without importing Android here.
         // NONE = 3, ALARMS = 4, ALL = 1, PRIORITY = 2, UNKNOWN = 0
-        return interruptionFilter == 3 || interruptionFilter == 4
+        return interruptionFilter == 2 || interruptionFilter == 3 || interruptionFilter == 4
     }
 
     /**
-     * Toggle target: muted → ALL (1); unmuted → NONE (3).
-     * Hard mute matches “notifications off” better than PRIORITY for a one-tap control.
+     * Toggle target: muted → ALL (1); unmuted → PRIORITY (2).
+     * PRIORITY quiets notifications without silencing media volume.
      */
     fun nextInterruptionFilter(currentlyMuted: Boolean): Int {
-        return if (currentlyMuted) 1 else 3
+        return if (currentlyMuted) 1 else 2
     }
 
     fun countsTowardBadge(

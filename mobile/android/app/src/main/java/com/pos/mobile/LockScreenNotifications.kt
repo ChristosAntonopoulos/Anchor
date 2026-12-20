@@ -154,7 +154,8 @@ object LockScreenNotifications {
     }
 
     /**
-     * Toggle hard mute (NONE ↔ ALL). Returns true when the filter changed.
+     * Toggle mute (PRIORITY ↔ ALL). PRIORITY keeps STREAM_MUSIC audible.
+     * Returns true when the filter changed.
      * When policy access is missing, returns false — caller should open settings.
      */
     fun toggleMute(context: Context): Boolean {
