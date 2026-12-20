@@ -11,7 +11,8 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { Audio, AVPlaybackStatus, ResizeMode, Video } from 'expo-av';
+import { useEvent, useEventListener } from 'expo';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, typography } from '../../constants/designTokens';
 import { listMotivationClips, motivationStreamUrl } from '../../services/motivationApi';
@@ -32,265 +33,150 @@ type Props = {
 type CellProps = {
   clip: MotivationClip;
   active: boolean;
-  preload: boolean;
   height: number;
   width: number;
   userMuted: boolean;
   onEnded: () => void;
 };
 
+function playbackErrorMessage(error: unknown): string {
+  if (!error) return 'Playback failed.';
+  if (typeof error === 'string' && error.trim()) return error;
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message.trim()) return message;
+  }
+  const text = String(error);
+  return text && text !== '[object Object]' ? text : 'Playback failed.';
+}
+
 /**
- * Single full-screen clip cell. Guarantees autoplay on Android (incl. lock):
- * audio mode → apply user mute preference → play; retry on stall/error.
- * Never mutes unless the user explicitly muted (`userMuted`).
+ * Active-cell player. Mounted only while this clip is the visible FlatList page
+ * so inactive cells never create a player, play, or steal audio focus.
  */
-function MotivationClipCell({
+function ActiveMotivationClip(props: Omit<CellProps, 'active'>) {
+  const [retryKey, setRetryKey] = useState(0);
+  return (
+    <ActiveMotivationClipPlayer
+      key={`${props.clip.id}-${retryKey}`}
+      {...props}
+      onRetry={() => setRetryKey((k) => k + 1)}
+    />
+  );
+}
+
+function ActiveMotivationClipPlayer({
   clip,
-  active,
-  preload,
   height,
   width,
   userMuted,
   onEnded,
-}: CellProps) {
-  const videoRef = useRef<Video>(null);
+  onRetry,
+}: Omit<CellProps, 'active'> & { onRetry: () => void }) {
   const [paused, setPaused] = useState(false);
-  const [buffering, setBuffering] = useState(true);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [retryKey, setRetryKey] = useState(0);
-  const retryCount = useRef(0);
-  const playAttempt = useRef(0);
-  const userMutedRef = useRef(userMuted);
-  const playTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
+  const endedRef = useRef(false);
   const uri = motivationStreamUrl(clip.id);
 
-  useEffect(() => {
-    userMutedRef.current = userMuted;
-  }, [userMuted]);
+  const player = useVideoPlayer(uri, (instance) => {
+    instance.loop = false;
+    instance.muted = userMuted;
+    instance.volume = 1.0;
+    instance.audioMixingMode = 'doNotMix';
+    instance.timeUpdateEventInterval = 0.2;
+    instance.play();
+  });
+
+  const { status } = useEvent(player, 'statusChange', { status: player.status });
+  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
 
   useEffect(() => {
-    retryCount.current = 0;
-    playAttempt.current = 0;
-    setPaused(false);
-    setBuffering(true);
-    setProgress(0);
-    setError(null);
-  }, [clip.id, retryKey]);
+    player.loop = false;
+    player.muted = userMuted;
+    player.volume = 1.0;
+    player.audioMixingMode = 'doNotMix';
+  }, [player, userMuted]);
 
   useEffect(() => {
-    return () => {
-      if (playTimerRef.current) {
-        clearTimeout(playTimerRef.current);
-        playTimerRef.current = null;
-      }
-    };
-  }, [clip.id, retryKey]);
-
-  const ensureAudioMode = useCallback(async () => {
-    try {
-      await Audio.setAudioModeAsync({
-        playsInSilentModeIOS: true,
-        staysActiveInBackground: false,
-        shouldDuckAndroid: true,
-        playThroughEarpieceAndroid: false,
-      });
-    } catch (e) {
-      console.warn('[motivation] Audio.setAudioModeAsync failed', e);
-    }
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      await ensureAudioMode();
-      if (cancelled) return;
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [ensureAudioMode]);
-
-  const applyMuteState = useCallback(async (v: Video, muted: boolean) => {
-    try {
-      await v.setIsMutedAsync(muted);
-      await v.setVolumeAsync(1);
-    } catch {
-      // ignore — status self-heal will retry
-    }
-  }, []);
-
-  const forcePlay = useCallback(async () => {
-    const v = videoRef.current;
-    if (!v) return;
-    playAttempt.current += 1;
-    try {
-      await ensureAudioMode();
-      // Only mute when the user explicitly muted; never force-mute for autoplay.
-      await applyMuteState(v, userMutedRef.current);
-      await v.playAsync();
-      await applyMuteState(v, userMutedRef.current);
-    } catch (e) {
-      console.warn('[motivation] playAsync failed', clip.id, e);
-      setError('Could not start playback.');
-    }
-  }, [applyMuteState, clip.id, ensureAudioMode]);
-
-  // Keep native mute in sync when the session toggle changes.
-  useEffect(() => {
-    const v = videoRef.current;
-    if (!v || !active) return;
-    void applyMuteState(v, userMuted);
-  }, [active, applyMuteState, userMuted]);
-
-  useEffect(() => {
-    if (playTimerRef.current) {
-      clearTimeout(playTimerRef.current);
-      playTimerRef.current = null;
-    }
-    if (!active) {
-      void videoRef.current?.pauseAsync().catch(() => undefined);
-      return;
-    }
     if (paused) {
-      void videoRef.current?.pauseAsync().catch(() => undefined);
+      player.pause();
       return;
     }
-    playTimerRef.current = setTimeout(() => {
-      playTimerRef.current = null;
-      void forcePlay();
-    }, 50);
-    return () => {
-      if (playTimerRef.current) {
-        clearTimeout(playTimerRef.current);
-        playTimerRef.current = null;
-      }
-    };
-  }, [active, paused, forcePlay, retryKey]);
+    if (!error) {
+      player.play();
+    }
+  }, [paused, error, player]);
 
-  const scheduleRetry = useCallback(
-    (reason: string) => {
-      if (retryCount.current >= 3) {
-        console.warn('[motivation] giving up retries', clip.id, reason);
-        setError('Playback failed. Tap to retry.');
-        setBuffering(false);
-        return;
-      }
-      retryCount.current += 1;
-      console.warn('[motivation] retry', retryCount.current, reason, clip.id);
+  useEventListener(player, 'statusChange', ({ status: next, error: nextError }) => {
+    if (next === 'error') {
+      setError(playbackErrorMessage(nextError ?? player.status));
+      return;
+    }
+    if (next === 'readyToPlay' || player.playing) {
       setError(null);
-      setBuffering(true);
-      setRetryKey((k) => k + 1);
-    },
-    [clip.id]
-  );
-
-  const onStatus = (status: AVPlaybackStatus) => {
-    if (!status.isLoaded) {
-      if (status.error) {
-        console.warn('[motivation] load error', clip.id, status.error);
-        scheduleRetry(String(status.error));
-      }
-      return;
     }
+  });
 
-    const duration = status.durationMillis ?? 0;
+  useEventListener(player, 'playingChange', ({ isPlaying: playing }) => {
+    if (playing) setError(null);
+  });
+
+  useEventListener(player, 'timeUpdate', ({ currentTime }) => {
+    const duration = player.duration;
     if (duration > 0) {
-      setProgress(Math.min(1, (status.positionMillis ?? 0) / duration));
+      setProgress(Math.min(1, currentTime / duration));
     }
+  });
 
-    const isBuffering = status.isBuffering === true;
-    const isPlaying = status.isPlaying === true;
-    if (active && !paused) {
-      setBuffering(isBuffering || (!isPlaying && (status.positionMillis ?? 0) < 200));
-    } else {
-      setBuffering(false);
-    }
-
-    // Self-heal: if playing but mute drift vs user preference, re-apply.
-    if (
-      active &&
-      !paused &&
-      status.isLoaded &&
-      isPlaying &&
-      status.isMuted !== userMutedRef.current
-    ) {
-      const v = videoRef.current;
-      if (v) {
-        void applyMuteState(v, userMutedRef.current);
-      }
-    }
-
-    // Stall recovery: loaded, should be playing, but not.
-    if (
-      active &&
-      !paused &&
-      status.isLoaded &&
-      !isPlaying &&
-      !isBuffering &&
-      (status.positionMillis ?? 0) === 0 &&
-      playAttempt.current > 0 &&
-      playAttempt.current < 4
-    ) {
-      void forcePlay();
-    }
-
-    if (status.didJustFinish) {
-      setProgress(1);
-      onEnded();
-    }
-  };
+  useEventListener(player, 'playToEnd', () => {
+    if (endedRef.current) return;
+    endedRef.current = true;
+    setProgress(1);
+    onEnded();
+  });
 
   const onTap = () => {
     if (error) {
-      retryCount.current = 0;
-      setRetryKey((k) => k + 1);
-      setPaused(false);
+      onRetry();
       return;
     }
     setPaused((p) => !p);
   };
 
-  // Mount video when active or adjacent (preload).
-  const mount = active || preload;
+  const buffering =
+    !error && !paused && (status === 'loading' || status === 'idle' || (!isPlaying && progress < 0.02));
 
   return (
     <View style={{ width, height, backgroundColor: '#000' }}>
-      {mount ? (
-        <Video
-          key={`${clip.id}-${retryKey}`}
-          ref={videoRef}
+      <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
+        <VideoView
+          player={player}
           style={StyleSheet.absoluteFillObject}
-          source={{ uri }}
-          resizeMode={ResizeMode.COVER}
-          shouldPlay={active && !paused}
-          isLooping={false}
-          isMuted={userMuted}
-          volume={1}
-          progressUpdateIntervalMillis={200}
-          useNativeControls={false}
-          onPlaybackStatusUpdate={onStatus}
+          nativeControls={false}
+          contentFit="cover"
+          allowsFullscreen={false}
+          allowsPictureInPicture={false}
         />
-      ) : null}
+      </View>
 
       <Pressable style={StyleSheet.absoluteFillObject} onPress={onTap} accessibilityLabel="Pause or resume">
         <View />
       </Pressable>
 
-      {(buffering && active && !error) || (active && !mount) ? (
+      {buffering ? (
         <View style={styles.spinnerWrap} pointerEvents="none">
           <ActivityIndicator color="#fff" size="large" />
         </View>
       ) : null}
 
-      {paused && active && !error ? (
+      {paused && !error ? (
         <View style={styles.pauseMark} pointerEvents="none">
           <Text style={styles.pauseGlyph}>❚❚</Text>
         </View>
       ) : null}
 
-      {error && active ? (
+      {error ? (
         <View style={styles.errorWrap} pointerEvents="none">
           <Text style={styles.errorText}>{error}</Text>
         </View>
@@ -306,6 +192,30 @@ function MotivationClipCell({
         </Text>
       </View>
     </View>
+  );
+}
+
+function MotivationClipCell({ clip, active, height, width, userMuted, onEnded }: CellProps) {
+  if (!active) {
+    return (
+      <View style={{ width, height, backgroundColor: '#000' }}>
+        <View style={styles.titleWrap} pointerEvents="none">
+          <Text style={styles.title} numberOfLines={2}>
+            {clip.title}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <ActiveMotivationClip
+      clip={clip}
+      height={height}
+      width={width}
+      userMuted={userMuted}
+      onEnded={onEnded}
+    />
   );
 }
 
@@ -377,7 +287,6 @@ export function MotivationPlaylistPlayer({
 
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 80 }).current;
 
-  // Also accept horizontal fling via nested horizontal swipe on the same list (vertical primary).
   const lastOffset = useRef(0);
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
@@ -389,8 +298,6 @@ export function MotivationPlaylistPlayer({
     }
   };
 
-  // Left/right swipe: wrap with a horizontal gesture via Pressable? Use a thin Pan overlay.
-  // Simpler: also support horizontal FlatList paging by detecting dx — use onMoveShouldSetResponder.
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   if (loading) {
@@ -455,11 +362,11 @@ export function MotivationPlaylistPlayer({
         initialNumToRender={1}
         maxToRenderPerBatch={2}
         removeClippedSubviews={false}
+        extraData={`${index}-${userMuted}`}
         renderItem={({ item, index: i }) => (
           <MotivationClipCell
             clip={item}
             active={i === index}
-            preload={Math.abs(i - index) === 1}
             height={height}
             width={width}
             userMuted={userMuted}

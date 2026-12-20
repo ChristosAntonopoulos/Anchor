@@ -39,7 +39,20 @@ class NextActionResolverTest {
         mealMeta: String = "",
         blockTitle: String = "No block",
         blockMeta: String = "",
-    ) = OsWidgetSnapshot(title, action, mealTitle, mealMeta, blockTitle, blockMeta)
+        pipelineTitle: String = "",
+        pipelineMeta: String = "",
+        pipelineStatus: String = "",
+    ) = OsWidgetSnapshot(
+        title,
+        action,
+        mealTitle,
+        mealMeta,
+        blockTitle,
+        blockMeta,
+        pipelineTitle,
+        pipelineMeta,
+        pipelineStatus,
+    )
 
     @Test
     fun activeMorningWins() {
@@ -122,6 +135,9 @@ class TodayGlanceResolverTest {
                 mealMeta = "Chicken · 13:00",
                 blockTitle = "No block",
                 blockMeta = "",
+                pipelineTitle = "",
+                pipelineMeta = "",
+                pipelineStatus = "",
             ),
             CurrentBlockSnapshot("Deep work", "09:00", "11:00"),
         )

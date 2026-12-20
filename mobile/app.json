@@ -34,12 +34,14 @@
     "plugins": [
       "./plugins/withPersonalAiLauncher.js",
       "expo-router",
-      "expo-av",
+      "expo-video",
       [
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "sounds": ["./assets/sounds/focus_chime.wav"]
+          "sounds": [
+            "./assets/sounds/focus_chime.wav"
+          ]
         }
       ],
       [
