@@ -195,6 +195,14 @@ export default function RootLayout() {
         <Stack.Screen name="check-in" />
         <Stack.Screen name="work" />
         <Stack.Screen
+          name="gym/[id]"
+          options={{
+            presentation: 'fullScreenModal',
+            animation: 'fade',
+            headerShown: false,
+          }}
+        />
+        <Stack.Screen
           name="morning"
           options={{
             presentation: 'fullScreenModal',

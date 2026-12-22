@@ -15,6 +15,7 @@
     "utils/unlockInsights.test.ts",
     "utils/checkIn.test.ts",
     "utils/execution.test.ts",
+    "utils/gymFormat.test.ts",
     "utils/morningMode.test.ts",
     "utils/nightMode.test.ts",
     "utils/waterReminders.test.ts",

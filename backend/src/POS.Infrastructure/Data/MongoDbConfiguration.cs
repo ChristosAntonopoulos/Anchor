@@ -418,6 +418,14 @@ public static class MongoDbConfiguration
                 Builders<POS.Core.Entities.Motivation.MotivationSettings>.IndexKeys.Ascending(x => x.UserId),
                 new CreateIndexOptions { Unique = true }));
 
+        var gymVideos = database.GetCollection<POS.Core.Entities.Gym.GymVideo>("gymVideos");
+        gymVideos.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Gym.GymVideo>(
+                Builders<POS.Core.Entities.Gym.GymVideo>.IndexKeys.Descending(x => x.CreatedAt)));
+        gymVideos.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Gym.GymVideo>(
+                Builders<POS.Core.Entities.Gym.GymVideo>.IndexKeys.Ascending(x => x.Category)));
+
         var routineSettings = database.GetCollection<POS.Core.Entities.Routine.RoutineSettings>("routineSettings");
         routineSettings.Indexes.CreateOne(
             new CreateIndexModel<POS.Core.Entities.Routine.RoutineSettings>(
