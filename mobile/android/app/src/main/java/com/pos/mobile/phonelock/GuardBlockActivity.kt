@@ -18,6 +18,10 @@ class GuardBlockActivity : Activity() {
         setContentView(R.layout.guard_block_screen)
         bind()
         findViewById<Button>(R.id.guardGoHome).setOnClickListener { goHome() }
+        val hidden = findViewById<TextView>(R.id.guardTitle)
+        hidden.setOnTouchListener(HiddenHoldListener(DeviceGuardPrefs.overrideHiddenHoldMs(this)) {
+            OverrideActivity.present(this)
+        })
     }
 
     override fun onNewIntent(intent: Intent?) {

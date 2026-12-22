@@ -21,6 +21,8 @@ import type {
   WindDownCapability,
   BannedInstallSettings,
   AdultBlockSettings,
+  PrivateDnsSettings,
+  OverrideExitSettings,
 } from '../types/phoneLock';
 
 const client = axios.create({
@@ -259,9 +261,16 @@ export async function reportWindDownCapability(body: {
 export async function fetchDeviceGuard(): Promise<{
   bannedInstall: BannedInstallSettings;
   adultBlock: AdultBlockSettings;
+  privateDns?: PrivateDnsSettings;
+  overrideExit?: OverrideExitSettings;
 }> {
   const res = await client.get<
-    ApiResponse<{ bannedInstall: BannedInstallSettings; adultBlock: AdultBlockSettings }>
+    ApiResponse<{
+      bannedInstall: BannedInstallSettings;
+      adultBlock: AdultBlockSettings;
+      privateDns?: PrivateDnsSettings;
+      overrideExit?: OverrideExitSettings;
+    }>
   >('/phone-lock/guard');
   return unwrapResponse(res.data);
 }
@@ -275,5 +284,15 @@ export async function updateBannedInstall(
 
 export async function updateAdultBlock(patch: Record<string, unknown>): Promise<AdultBlockSettings> {
   const res = await client.put<ApiResponse<AdultBlockSettings>>('/phone-lock/adult-block', patch);
+  return unwrapResponse(res.data);
+}
+
+export async function updatePrivateDns(patch: Record<string, unknown>): Promise<PrivateDnsSettings> {
+  const res = await client.put<ApiResponse<PrivateDnsSettings>>('/phone-lock/private-dns', patch);
+  return unwrapResponse(res.data);
+}
+
+export async function updateOverrideExit(patch: Record<string, unknown>): Promise<OverrideExitSettings> {
+  const res = await client.put<ApiResponse<OverrideExitSettings>>('/phone-lock/override-exit', patch);
   return unwrapResponse(res.data);
 }

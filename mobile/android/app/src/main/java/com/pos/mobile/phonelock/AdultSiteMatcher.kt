@@ -1,9 +1,10 @@
 package com.pos.mobile.phonelock
 
 /**
- * Pure URL / title / search matching for Chrome adult blocking.
+ * Pure URL-bar matching for Chrome adult blocking.
  * Domain hits are suffix-based. Keywords use token or phrase match to avoid
- * accidental hits such as "sussex" or "analysis".
+ * accidental hits such as "sussex" or "analysis". Callers must pass Chrome URL
+ * bar text only — never the window title or page body.
  */
 object AdultSiteMatcher {
     fun normalizeHost(raw: String?): String {
@@ -55,10 +56,13 @@ object AdultSiteMatcher {
     }
 
     private fun hostContainsToken(text: String, key: String): Boolean {
-        // Host-like strings often glue the brand into the domain (pornhub.com).
+        // Match a whole host label or a hyphen/underscore segment, never a
+        // substring inside an unrelated label (sussex, analysis, essexporn).
         val host = extractHostCandidate(text)
-        if (host.isBlank()) return false
-        return host.split('.').any { it == key || it.contains(key) && key.length >= 5 }
+        if (host.isBlank() || key.isBlank()) return false
+        return host.split('.').any { label ->
+            label == key || label.split('-', '_').any { part -> part == key }
+        }
     }
 
     fun isBlocked(

@@ -230,27 +230,7 @@ export default function SettingsScreen() {
                   <View style={styles.settingContent}>
                     <Text style={styles.settingLabel}>Phone Lock</Text>
                     <Text style={styles.settingDescription}>
-                      Hardcore calls-only lock, on-track chime, daily caps
-                    </Text>
-                  </View>
-                </LinearGradient>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.settingItem}
-                onPress={() => router.push('/more/distraction-guard' as any)}
-                accessibilityRole="button"
-                accessibilityLabel="Open Distraction Guard"
-              >
-                <LinearGradient
-                  colors={[colors.surface, colors.surface]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.settingCard}
-                >
-                  <View style={styles.settingContent}>
-                    <Text style={styles.settingLabel}>Distraction Guard</Text>
-                    <Text style={styles.settingDescription}>
-                      Limit selected apps, cooldown, and opening pause
+                      Calls-only lock, caps, Play bans, adult filter, usage
                     </Text>
                   </View>
                 </LinearGradient>

@@ -164,3 +164,35 @@ public class PhoneLockEventLog : EntityBase
     [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
     public DateTime AtUtc { get; set; } = DateTime.UtcNow;
 }
+
+[BsonIgnoreExtraElements]
+public class PhoneLockOverrideLog : EntityBase
+{
+    /// <summary>pause | permanent_request | permanent_apply | permanent_cancel</summary>
+    [BsonElement("kind")]
+    public string Kind { get; set; } = string.Empty;
+
+    [BsonElement("localDate")]
+    public string LocalDate { get; set; } = string.Empty;
+
+    [BsonElement("phraseMatched")]
+    public bool PhraseMatched { get; set; }
+
+    [BsonElement("source")]
+    public string Source { get; set; } = string.Empty;
+
+    [BsonElement("note")]
+    public string? Note { get; set; }
+
+    [BsonElement("atUtc")]
+    [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+    public DateTime AtUtc { get; set; } = DateTime.UtcNow;
+
+    [BsonElement("appliesAtUtc")]
+    [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+    public DateTime? AppliesAtUtc { get; set; }
+
+    [BsonElement("pauseUntilUtc")]
+    [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+    public DateTime? PauseUntilUtc { get; set; }
+}

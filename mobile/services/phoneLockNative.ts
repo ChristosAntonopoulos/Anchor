@@ -45,6 +45,8 @@ export async function getPhoneLockPermissions(): Promise<PhoneLockPermissions> {
       deviceAdmin: false,
       masterArmed: false,
       lockActive: false,
+      privateDns: false,
+      deviceOwner: false,
     };
   }
   return native.getPermissionStatus();

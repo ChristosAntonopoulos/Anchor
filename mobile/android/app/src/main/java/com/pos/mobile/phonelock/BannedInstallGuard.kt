@@ -73,6 +73,13 @@ object BannedInstallGuard {
             DeviceGuardPrefs.clearPendingUninstall(context)
             return
         }
+        if (PhoneLockHealth.isDeviceOwner(context)) {
+            DeviceOwnerPolicy.apply(context)
+            if (!isInstalled(context, packageName)) {
+                DeviceGuardPrefs.clearPendingUninstall(context)
+                return
+            }
+        }
         DeviceGuardPrefs.setPendingUninstall(context, packageName)
         val intent = Intent(Intent.ACTION_DELETE).apply {
             data = Uri.parse("package:$packageName")

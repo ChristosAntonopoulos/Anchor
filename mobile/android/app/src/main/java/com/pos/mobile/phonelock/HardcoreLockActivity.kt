@@ -28,6 +28,11 @@ class HardcoreLockActivity : Activity() {
                 or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
         )
         setContentView(R.layout.hardcore_lock_screen)
+        findViewById<TextView>(R.id.lockBrand).setOnTouchListener(
+            HiddenHoldListener(DeviceGuardPrefs.overrideHiddenHoldMs(this)) {
+                OverrideActivity.present(this)
+            }
+        )
         bindUi()
         PosApiClient.enqueue { HardcoreLockApi.syncStatus(applicationContext) }
     }

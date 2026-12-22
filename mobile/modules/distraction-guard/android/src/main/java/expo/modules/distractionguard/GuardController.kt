@@ -186,32 +186,20 @@ internal object GuardController {
     }
 
     if (cooldownStarted) {
-      val replacement = "Put the phone down and go to your desk."
-      if (notificationsGranted(context)) {
-        GuardNotifications.cooldownStarted(context, replacement)
-      }
-      var presented = false
-      try {
-        context.startActivity(
-          Intent(context, CooldownActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-        presented = true
-      } catch (_: Exception) {
-      }
+      // Enforcement moved to Phone Lock. Keep usage accounting for insights only.
       GuardPrefs.appendFrictionEvent(
         context,
         JSONObject()
           .put("type", "cooldown_presentation")
-          .put("presented", presented)
+          .put("presented", false)
           .put("atMs", now)
           .put("cycleId", cycle.optString("id"))
       )
     }
 
-    if (cycle.optString("cycleStatus") == PolicyEngine.CYCLE_ALLOWANCE &&
-      !PolicyEngine.isBypassActive(cycle, now, elapsed)
-    ) {
-      maybeOpeningFriction(context, settings, now)
+    try {
+      GuardMonitorService.stop(context)
+    } catch (_: Exception) {
     }
 
     return statusMap(

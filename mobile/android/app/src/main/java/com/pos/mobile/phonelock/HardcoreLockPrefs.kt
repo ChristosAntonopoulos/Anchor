@@ -45,15 +45,26 @@ object HardcoreLockPrefs {
     // Mandatory morning/night routine lock-in (reuse phone-lock redirect path)
     private const val KEY_ROUTINE_LOCK = "routineLockActive"
     private const val KEY_ROUTINE_MODE = "routineLockMode"
+    private const val KEY_OVERRIDE_PAUSE_UNTIL = "overridePauseUntilMs"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
-    fun isMasterArmed(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_MASTER_ARMED, false)
+    fun isMasterArmed(context: Context): Boolean = PhoneLockHealth.isAccessibilityEnabled(context)
 
     fun setMasterArmed(context: Context, armed: Boolean) {
         prefs(context).edit().putBoolean(KEY_MASTER_ARMED, armed).apply()
+    }
+
+    fun refreshMasterArmed(context: Context) {
+        setMasterArmed(context, PhoneLockHealth.isAccessibilityEnabled(context))
+    }
+
+    fun isOverridePaused(context: Context): Boolean =
+        prefs(context).getLong(KEY_OVERRIDE_PAUSE_UNTIL, 0L) > System.currentTimeMillis()
+
+    fun setOverridePauseUntil(context: Context, untilMs: Long) {
+        prefs(context).edit().putLong(KEY_OVERRIDE_PAUSE_UNTIL, untilMs).apply()
     }
 
     fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, false)
@@ -61,6 +72,7 @@ object HardcoreLockPrefs {
     fun isStrict(context: Context): Boolean = prefs(context).getBoolean(KEY_STRICT, false)
 
     fun isLockActive(context: Context): Boolean {
+        if (isOverridePaused(context)) return false
         if (!isEnabled(context) || !isMasterArmed(context)) return false
         if (!prefs(context).getBoolean(KEY_LOCK_ACTIVE, false)) return false
         val ends = prefs(context).getLong(KEY_ENDS_AT, 0L)

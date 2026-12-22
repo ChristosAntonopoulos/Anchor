@@ -31,6 +31,8 @@ object HardcoreLockApi {
             HardcoreLockPrefs.applyConfig(context, data)
             DeviceGuardPrefs.applyFromStatusOrConfig(context, data)
             UsageCapMonitor.cacheCapsFromConfig(context, data)
+            PrivateDnsHelper.apply(context)
+            DeviceOwnerPolicy.apply(context)
             data
         } catch (error: Exception) {
             android.util.Log.w(TAG, "config sync failed", error)
@@ -326,5 +328,24 @@ object HardcoreLockApi {
             android.util.Log.e(TAG, "usage report failed", error)
             null
         }
+    }
+
+    fun overrideStatus(context: Context): JSONObject? {
+        return try {
+            val envelope = PosApiClient.getJson(context, "phone-lock/overrides/status")
+            envelope.optJSONObject("data")
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "override status failed", error)
+            null
+        }
+    }
+
+    fun recordOverride(context: Context, kind: String, phrase: String, source: String): JSONObject? {
+        val body = JSONObject()
+            .put("kind", kind)
+            .put("phrase", phrase)
+            .put("source", source)
+        val envelope = postJson(context, "phone-lock/overrides", body)
+        return envelope.optJSONObject("data")
     }
 }

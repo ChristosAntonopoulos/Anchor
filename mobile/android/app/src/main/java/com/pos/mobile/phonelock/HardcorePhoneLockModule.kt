@@ -37,8 +37,14 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
             )
             map.putBoolean("notifications", notificationsGranted())
             map.putBoolean("deviceAdmin", com.pos.mobile.PhoneLock.isAdminActive(ctx))
-            map.putBoolean("masterArmed", HardcoreLockPrefs.isMasterArmed(ctx))
+            map.putBoolean("masterArmed", PhoneLockHealth.isAccessibilityEnabled(ctx))
             map.putBoolean("lockActive", HardcoreLockPrefs.isLockActive(ctx))
+            map.putBoolean("privateDns", PhoneLockHealth.isPrivateDnsMatching(ctx))
+            map.putBoolean("deviceOwner", PhoneLockHealth.isDeviceOwner(ctx))
+            map.putString("privateDnsHostname", DeviceGuardPrefs.privateDnsHostname(ctx))
+            map.putString("deviceOwnerAdb", DeviceOwnerPolicy.ADB_SET_DEVICE_OWNER)
+            map.putBoolean("tamperActive", PhoneLockWatchdog.isTamperActive(ctx))
+            map.putBoolean("heartbeatFresh", PhoneLockWatchdog.isHeartbeatFresh(ctx))
             map.putBoolean("nfc", hasNfc())
             map.putBoolean("exactAlarm", canScheduleExactAlarms())
             map.putBoolean("writeSettings", canWriteSettings())
@@ -111,6 +117,7 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
                 val status = HardcoreLockApi.syncStatus(ctx)
                 DeviceGuardApi.sync(ctx)
                 BannedInstallGuard.sweepInstalled(ctx)
+                PhoneLockWatchdog.heartbeat(ctx)
                 OnTrackScheduler.ensureScheduled(ctx)
                 MissionAlarmScheduler.ensureScheduled(ctx)
                 WindDownHelper.tick(ctx)
@@ -137,7 +144,7 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
                     "instant"
                 )
                 if (data != null) {
-                    HardcoreLockPrefs.setMasterArmed(ctx, true)
+                    HardcoreLockPrefs.refreshMasterArmed(ctx)
                     HardcoreLockEngine.presentLockScreen(ctx, null)
                 }
                 promise.resolve(data != null)
@@ -153,7 +160,7 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
             try {
                 val data = HardcoreLockApi.startFocus(ctx, if (minutes > 0) minutes else null)
                 if (data != null) {
-                    HardcoreLockPrefs.setMasterArmed(ctx, true)
+                    HardcoreLockPrefs.refreshMasterArmed(ctx)
                     HardcoreLockEngine.presentLockScreen(ctx, null)
                 }
                 promise.resolve(data != null)
@@ -300,9 +307,10 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
     @ReactMethod
     fun setRoutineLock(active: Boolean, mode: String?, promise: Promise) {
         try {
-            HardcoreLockPrefs.setRoutineLock(ctx, active, mode)
             if (active) {
-                HardcoreLockPrefs.setMasterArmed(ctx, true)
+                RoutineCoordinator.enter(ctx, mode ?: "morning")
+            } else {
+                RoutineCoordinator.exit(ctx)
             }
             promise.resolve(true)
         } catch (e: Exception) {

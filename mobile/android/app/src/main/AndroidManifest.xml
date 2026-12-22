@@ -144,6 +144,15 @@
         android:turnScreenOn="true"
         android:screenOrientation="portrait"/>
     <activity
+        android:name=".phonelock.OverrideActivity"
+        android:exported="false"
+        android:excludeFromRecents="true"
+        android:launchMode="singleTop"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:showWhenLocked="true"
+        android:turnScreenOn="true"
+        android:screenOrientation="portrait"/>
+    <activity
         android:name=".phonelock.FrictionWaitActivity"
         android:exported="false"
         android:excludeFromRecents="true"

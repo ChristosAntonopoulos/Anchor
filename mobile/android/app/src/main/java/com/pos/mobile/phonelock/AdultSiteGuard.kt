@@ -32,12 +32,12 @@ object AdultSiteGuard {
         val domains = DeviceGuardPrefs.adultDomains(context)
         val keywords = DeviceGuardPrefs.adultKeywords(context)
         val urlBar = AccessibilityTree.firstTextByViewIds(root, URL_BAR_IDS)
-        val samples = listOf(
-            urlBar,
-            eventTitle.orEmpty(),
-            AccessibilityTree.collectText(root, limit = 40),
-        )
-        val hit = samples.firstOrNull { AdultSiteMatcher.isBlocked(it, domains, keywords) } ?: return false
+        // Keywords and domains are evaluated against the Chrome URL bar only.
+        // Window title and page body can mention adult words without being the destination.
+        if (!shouldBlockUrlBar(urlBar, eventTitle, root?.let { AccessibilityTree.collectText(it, limit = 40) }, domains, keywords)) {
+            return false
+        }
+        val hit = urlBar
         try {
             service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         } catch (_: Exception) {
@@ -49,5 +49,18 @@ object AdultSiteGuard {
             hit.take(80),
         )
         return true
+    }
+
+    fun shouldBlockUrlBar(
+        urlBar: String?,
+        windowTitle: String?,
+        pageBody: String?,
+        domains: Collection<String>,
+        keywords: Collection<String>,
+    ): Boolean {
+        // windowTitle and pageBody are ignored. Keywords apply only to the URL bar.
+        val sample = urlBar?.trim().orEmpty()
+        if (sample.isBlank()) return false
+        return AdultSiteMatcher.isBlocked(sample, domains, keywords)
     }
 }

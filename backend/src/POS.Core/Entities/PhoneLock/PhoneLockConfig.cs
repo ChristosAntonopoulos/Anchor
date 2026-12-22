@@ -83,6 +83,14 @@ public class PhoneLockConfig : EntityBase
     /// <summary>Chrome adult-site block. Null on legacy docs; seeded on read.</summary>
     [BsonElement("adultBlock")]
     public AdultBlockSettings? AdultBlock { get; set; }
+
+    /// <summary>Network adult filter via Private DNS. Null on legacy docs; seeded on read.</summary>
+    [BsonElement("privateDns")]
+    public PrivateDnsSettings? PrivateDns { get; set; }
+
+    /// <summary>Emergency override chord / pause / permanent release. Cooling-off protected.</summary>
+    [BsonElement("overrideExit")]
+    public OverrideExitSettings? OverrideExit { get; set; }
 }
 
 [BsonIgnoreExtraElements]

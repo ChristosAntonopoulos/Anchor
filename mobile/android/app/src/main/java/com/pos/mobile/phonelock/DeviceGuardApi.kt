@@ -12,6 +12,8 @@ object DeviceGuardApi {
             val envelope = PosApiClient.getJson(context, "phone-lock/guard")
             val data = envelope.optJSONObject("data") ?: return null
             DeviceGuardPrefs.applyGuard(context, data)
+            PrivateDnsHelper.apply(context)
+            DeviceOwnerPolicy.apply(context)
             data
         } catch (error: Exception) {
             android.util.Log.w(TAG, "guard sync failed", error)

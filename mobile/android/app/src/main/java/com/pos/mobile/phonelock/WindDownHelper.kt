@@ -40,6 +40,7 @@ object WindDownHelper {
         val wantGrey = settings.optBoolean("greyscale", true)
         val dimLevel = settings.optDouble("dimBrightness", 0.15).toFloat().coerceIn(0.01f, 1f)
 
+        DndOwner.applyWindDown(context, wantDnd)
         if (wantDnd) applyDnd(context)
         if (wantDim) applyDim(context, dimLevel)
         if (wantGrey) applyGreyscale(context)
@@ -100,16 +101,8 @@ object WindDownHelper {
     }
 
     private fun applyDnd(context: Context) {
-        if (!hasNotificationPolicyAccess(context)) return
-        try {
-            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-                dndApplied = true
-            }
-        } catch (error: Exception) {
-            android.util.Log.w(TAG, "DND apply failed", error)
-        }
+        DndOwner.applyWindDown(context, true)
+        dndApplied = true
     }
 
     private fun applyDim(context: Context, fraction: Float) {
@@ -145,14 +138,8 @@ object WindDownHelper {
     }
 
     private fun revert(context: Context) {
-        if (dndApplied && hasNotificationPolicyAccess(context)) {
-            try {
-                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
-                }
-            } catch (_: Exception) {
-            }
+        if (dndApplied) {
+            DndOwner.applyWindDown(context, false)
             dndApplied = false
         }
         if (dimApplied && canWriteSettings(context)) {

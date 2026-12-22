@@ -326,6 +326,74 @@ public class PhoneLockWave2Service
             }
         }
 
+        if (request.PrivateDns != null)
+        {
+            var current = DeviceGuardMapper.MapPrivateDns(config.PrivateDns);
+            var looser = (current.Enabled && !request.PrivateDns.Enabled)
+                || (!string.Equals(current.Hostname, request.PrivateDns.Hostname, StringComparison.OrdinalIgnoreCase)
+                    && current.Enabled);
+            if (looser)
+            {
+                loosen.PrivateDns = request.PrivateDns;
+                loosenLabels.Add("privateDns.loosen");
+            }
+            else
+            {
+                immediate.PrivateDns = request.PrivateDns;
+                immediateLabels.Add("privateDns");
+            }
+        }
+
+        if (request.OverrideExit != null)
+        {
+            var current = DeviceGuardMapper.MapOverrideExit(config.OverrideExit);
+            var looser = (current.Enabled && !request.OverrideExit.Enabled)
+                || request.OverrideExit.CountdownSeconds < current.CountdownSeconds
+                || request.OverrideExit.TempPauseMinutes > current.TempPauseMinutes
+                || request.OverrideExit.MaxPausesPerDay > current.MaxPausesPerDay
+                || request.OverrideExit.PermanentCoolingHours < current.PermanentCoolingHours
+                || !string.Equals(current.PausePhrase, request.OverrideExit.PausePhrase, StringComparison.Ordinal)
+                || !string.Equals(current.ReleasePhrase, request.OverrideExit.ReleasePhrase, StringComparison.Ordinal);
+            if (looser)
+            {
+                loosen.OverrideExit = request.OverrideExit;
+                loosenLabels.Add("overrideExit.loosen");
+            }
+            else
+            {
+                immediate.OverrideExit = request.OverrideExit;
+                immediateLabels.Add("overrideExit");
+            }
+        }
+
+        if (request.BannedInstall != null)
+        {
+            if (PhoneLockConfigMapper.IsBannedInstallLooser(config.BannedInstall, request.BannedInstall))
+            {
+                loosen.BannedInstall = request.BannedInstall;
+                loosenLabels.Add("bannedInstall.loosen");
+            }
+            else
+            {
+                immediate.BannedInstall = request.BannedInstall;
+                immediateLabels.Add("bannedInstall");
+            }
+        }
+
+        if (request.AdultBlock != null)
+        {
+            if (PhoneLockConfigMapper.IsAdultBlockLooser(config.AdultBlock, request.AdultBlock))
+            {
+                loosen.AdultBlock = request.AdultBlock;
+                loosenLabels.Add("adultBlock.loosen");
+            }
+            else
+            {
+                immediate.AdultBlock = request.AdultBlock;
+                immediateLabels.Add("adultBlock");
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(request.Timezone))
         {
             immediate.Timezone = request.Timezone;
@@ -1364,6 +1432,76 @@ public static class PhoneLockConfigMapper
         {
             // Allowlist merge is handled by PhoneLockService callers when needed.
         }
+        if (request.PrivateDns != null)
+            config.PrivateDns = DeviceGuardMapper.FromPrivateDnsDto(request.PrivateDns);
+        if (request.OverrideExit != null)
+            config.OverrideExit = DeviceGuardMapper.FromOverrideExitDto(request.OverrideExit);
+        if (request.BannedInstall != null)
+        {
+            config.BannedInstall = new BannedInstallSettings
+            {
+                Enabled = request.BannedInstall.Enabled,
+                AutoRemove = request.BannedInstall.AutoRemove,
+                Packages = (request.BannedInstall.Packages ?? new())
+                    .Where(p => !string.IsNullOrWhiteSpace(p.PackageName))
+                    .Select(p => new BannedInstallPackage
+                    {
+                        PackageName = DeviceGuardMapper.NormalizePackage(p.PackageName),
+                        Label = string.IsNullOrWhiteSpace(p.Label) ? p.PackageName.Trim() : p.Label.Trim(),
+                        Aliases = DeviceGuardMapper.NormalizeList(p.Aliases),
+                        PlaySearchTerms = (p.PlaySearchTerms ?? new()).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).ToList(),
+                        Enabled = p.Enabled,
+                        Builtin = p.Builtin
+                    })
+                    .GroupBy(p => p.PackageName, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.First())
+                    .ToList()
+            };
+        }
+        if (request.AdultBlock != null)
+        {
+            config.AdultBlock = new AdultBlockSettings
+            {
+                Enabled = request.AdultBlock.Enabled,
+                Domains = (request.AdultBlock.Domains ?? new()).Select(DeviceGuardMapper.NormalizeDomain).Where(d => d.Length > 0).Distinct().ToList(),
+                Keywords = DeviceGuardMapper.NormalizeList(request.AdultBlock.Keywords),
+                BrowserPackages = DeviceGuardMapper.NormalizeList(request.AdultBlock.BrowserPackages)
+            };
+        }
+    }
+
+    public static bool IsBannedInstallLooser(BannedInstallSettings? current, BannedInstallDto next)
+    {
+        current ??= DeviceGuardMapper.DefaultBannedInstall();
+        if (current.Enabled && !next.Enabled) return true;
+        if (current.AutoRemove && !next.AutoRemove) return true;
+        var currentPkgs = (current.Packages ?? new())
+            .Where(p => p.Enabled)
+            .SelectMany(p => new[] { p.PackageName }.Concat(p.Aliases ?? new()))
+            .Select(DeviceGuardMapper.NormalizePackage)
+            .Where(p => p.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var nextPkgs = (next.Packages ?? new())
+            .Where(p => p.Enabled)
+            .SelectMany(p => new[] { p.PackageName }.Concat(p.Aliases ?? new()))
+            .Select(DeviceGuardMapper.NormalizePackage)
+            .Where(p => p.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return currentPkgs.Any(p => !nextPkgs.Contains(p));
+    }
+
+    public static bool IsAdultBlockLooser(AdultBlockSettings? current, AdultBlockDto next)
+    {
+        current ??= DeviceGuardMapper.DefaultAdultBlock();
+        if (current.Enabled && !next.Enabled) return true;
+        var currentDomains = (current.Domains ?? new()).Select(DeviceGuardMapper.NormalizeDomain).Where(d => d.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var nextDomains = (next.Domains ?? new()).Select(DeviceGuardMapper.NormalizeDomain).Where(d => d.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (currentDomains.Any(d => !nextDomains.Contains(d))) return true;
+        var currentKeys = DeviceGuardMapper.NormalizeList(current.Keywords).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var nextKeys = DeviceGuardMapper.NormalizeList(next.Keywords).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return currentKeys.Any(k => !nextKeys.Contains(k));
     }
 
     public static PhysicalKeySettingsDto MapPhysicalKey(PhysicalKeySettings s) => new()
