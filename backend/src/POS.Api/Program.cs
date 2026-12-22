@@ -172,6 +172,7 @@ builder.Services.AddScoped<POS.Application.Services.Night.NightModeService>();
 builder.Services.AddScoped<POS.Application.Services.Motivation.MotivationClipService>();
 builder.Services.AddScoped<POS.Application.Services.Motivation.MotivationClipDownloadService>();
 builder.Services.AddScoped<POS.Application.Services.Gym.GymVideoService>();
+builder.Services.AddScoped<POS.Application.Services.UrgeRescue.UrgeRescueService>();
 builder.Services.AddScoped<POS.Application.Services.Prep.PrepItemService>();
 builder.Services.AddScoped<POS.Application.Services.Routine.RoutineSettingsService>();
 builder.Services.AddSingleton<POS.Api.Services.AppReleaseService>();

@@ -23,6 +23,7 @@ import type { SessionLaunch } from '../../types/execution';
 import { AiBriefCard } from '../../components/today/AiBriefCard';
 import { TodayMealCard } from '../../components/meals/TodayMealCard';
 import { PhoneLockConsequenceCard } from '../../components/today/PhoneLockConsequenceCard';
+import { UrgeRescueCard } from '../../components/today/UrgeRescueCard';
 import { PrepForTomorrowCard } from '../../components/today/PrepForTomorrowCard';
 import { ActiveTimersBar } from '../../components/meals/ActiveTimersBar';
 import { ErrorBanner } from '../../components/shared/ErrorBanner';
@@ -135,6 +136,7 @@ export default function HomeScreen() {
           <TodayHeader date={data.day.date} />
           {error ? <ErrorBanner message={error} onRetry={() => void fetchToday()} /> : null}
 
+          <UrgeRescueCard />
           <PhoneLockConsequenceCard />
           <PrepForTomorrowCard />
 

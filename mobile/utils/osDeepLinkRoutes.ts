@@ -84,6 +84,8 @@ export function targetForOsRoute(route: string): OsDeepLinkTarget {
       return { path: '/motivation', mode: 'replace', route };
     case 'gym':
       return { path: '/more/gym', mode: 'push', route };
+    case 'urge-rescue':
+      return { path: '/urge-rescue', mode: 'replace', route };
     case 'notifications':
       return { path: '/more/notifications', mode: 'push', route };
     case 'capture':
@@ -108,10 +110,27 @@ export function resolveOsDeepLinkTarget(input: string): OsDeepLinkTarget | null 
  * Cold-start / system-path rewrite: map OS deep links to real routes;
  * unknown OS links → home; non-OS paths pass through unchanged.
  */
+function urgeRescuePathWithSource(input: string, path: string): string {
+  try {
+    const query = input.split('?')[1]?.split('#')[0];
+    if (!query) return path;
+    const source = new URLSearchParams(query).get('source');
+    if (source === 'home' || source === 'lock' || source === 'overlay') {
+      return `${path}?source=${source}`;
+    }
+  } catch {
+    // ignore malformed query
+  }
+  return path;
+}
+
 export function rewriteSystemPath(path: string): string {
   try {
     const target = resolveOsDeepLinkTarget(path);
-    if (target) return target.path;
+    if (target) {
+      if (target.route === 'urge-rescue') return urgeRescuePathWithSource(path, target.path);
+      return target.path;
+    }
     // Non-OS path — keep as-is so normal routes still work
     return path || OS_DEEP_LINK_HOME;
   } catch {

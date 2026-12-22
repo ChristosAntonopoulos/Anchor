@@ -300,6 +300,26 @@ export default function SettingsScreen() {
               <Text style={styles.sectionTitle}>Motivation</Text>
               <TouchableOpacity
                 style={styles.settingItem}
+                onPress={() => router.push('/urge-rescue?source=home' as any)}
+                accessibilityRole="button"
+                accessibilityLabel="Open Urge Rescue"
+              >
+                <LinearGradient
+                  colors={[colors.surface, colors.surface]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.settingCard}
+                >
+                  <View style={styles.settingContent}>
+                    <Text style={styles.settingLabel}>Urge Rescue</Text>
+                    <Text style={styles.settingDescription}>
+                      180-second reset, motivation clips, and Why I’m doing this
+                    </Text>
+                  </View>
+                </LinearGradient>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.settingItem}
                 onPress={() => router.push('/more/motivation' as any)}
                 accessibilityRole="button"
                 accessibilityLabel="Open Motivation clips"

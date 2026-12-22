@@ -272,8 +272,30 @@ class LockScreenActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    /** Bottom row: Motivation + Random + Grok + notification mute (lock-allowlist paths). */
+    /** Bottom row: Urge Rescue + Motivation + Random + Grok + mute (lock-allowlist paths). */
     private fun buildActionsRow(host: View): LinearLayout {
+        val urgeCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true
+            isFocusable = true
+            minimumHeight = LauncherPalette.dp(host, 48)
+            contentDescription = "Open Urge Rescue"
+            setOnClickListener { openUrgeRescueFromLock() }
+        }
+        urgeCol.addView(LauncherPalette.mark(host, DockMark.CHAT, 28, LauncherPalette.accent))
+        urgeCol.addView(
+            LauncherPalette.text(host, 11f, LauncherPalette.muted).apply {
+                text = "Rescue"
+                gravity = Gravity.CENTER
+                maxLines = 1
+            },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = LauncherPalette.dp(host, 4) },
+        )
+
         val motivationCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -393,6 +415,10 @@ class LockScreenActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER_VERTICAL
                     marginEnd = LauncherPalette.dp(host, 16)
                 },
+            )
+            addView(
+                urgeCol,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
             )
             addView(
                 motivationCol,
@@ -713,6 +739,12 @@ class LockScreenActivity : AppCompatActivity() {
      */
     private fun openGrokFromLock() {
         startActivity(GrokUnlockTrampolineActivity.intent(this))
+        LockScreenHost.dismiss()
+    }
+
+    /** Urge Rescue — in-app, show-when-locked (same path as Motivation). */
+    private fun openUrgeRescueFromLock() {
+        com.pos.mobile.launcher.LauncherIntents.openUrgeRescue(this, "lock")
         LockScreenHost.dismiss()
     }
 

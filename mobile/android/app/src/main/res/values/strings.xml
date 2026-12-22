@@ -109,6 +109,7 @@
   <string name="hardcore_lock_accessibility_desc">Anchor Phone Lock watches which app is open so calls-only mode can bring you back to Anchor when a blocked app opens. It also blocks banned Play installs, removes banned apps, and blocks adult sites in Chrome by reading the address bar, page title, and search text. It does not read passwords or message text.</string>
   <string name="hardcore_lock_title">Phone locked</string>
   <string name="hardcore_lock_open_phone">Open Phone</string>
+  <string name="hardcore_lock_open_urge_rescue">Urge Rescue</string>
   <string name="hardcore_lock_open_motivation">Motivation</string>
   <string name="hardcore_lock_open_random">Random</string>
   <string name="hardcore_lock_emergency">Emergency escape</string>

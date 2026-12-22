@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import {
   OS_DEEP_LINK_HOME,
   resolveOsDeepLinkTarget,
+  rewriteSystemPath,
 } from './osDeepLinkRoutes';
 
 export { deepLinkFromNotificationData } from './osDeepLinkData';
@@ -27,10 +28,11 @@ export function openOsUrl(url: string | null | undefined): boolean {
       router.replace(OS_DEEP_LINK_HOME as never);
       return true;
     }
+    const path = rewriteSystemPath(url);
     if (target.mode === 'replace') {
-      router.replace(target.path as never);
+      router.replace(path as never);
     } else {
-      router.push(target.path as never);
+      router.push(path as never);
     }
     return true;
   } catch {

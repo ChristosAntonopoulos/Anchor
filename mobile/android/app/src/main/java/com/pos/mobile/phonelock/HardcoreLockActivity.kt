@@ -95,6 +95,10 @@ class HardcoreLockActivity : Activity() {
             HardcoreLockEngine.openDialer(this)
         }
 
+        findViewById<Button>(R.id.lockOpenUrgeRescue).setOnClickListener {
+            // Anchor is always allowlisted; open Urge Rescue while lock stays active.
+            com.pos.mobile.launcher.LauncherIntents.openUrgeRescue(this, "overlay")
+        }
         findViewById<Button>(R.id.lockOpenMotivation).setOnClickListener {
             // Anchor is always allowlisted; open motivation while lock stays active.
             com.pos.mobile.launcher.LauncherIntents.openMotivation(this)

@@ -220,6 +220,14 @@ export default function RootLayout() {
             headerShown: false,
           }}
         />
+        <Stack.Screen
+          name="urge-rescue"
+          options={{
+            presentation: 'fullScreenModal',
+            animation: 'fade',
+            headerShown: false,
+          }}
+        />
       </Stack>
       <ErrorBoundary>
         {modeTakeover ? null : <AppUpdatePrompt />}
