@@ -75,6 +75,14 @@ public class PhoneLockConfig : EntityBase
 
     [BsonElement("missionAlarmRinging")]
     public bool MissionAlarmRinging { get; set; }
+
+    /// <summary>Play install block + auto-remove. Null on legacy docs; seeded on read.</summary>
+    [BsonElement("bannedInstall")]
+    public BannedInstallSettings? BannedInstall { get; set; }
+
+    /// <summary>Chrome adult-site block. Null on legacy docs; seeded on read.</summary>
+    [BsonElement("adultBlock")]
+    public AdultBlockSettings? AdultBlock { get; set; }
 }
 
 [BsonIgnoreExtraElements]

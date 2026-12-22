@@ -16,6 +16,7 @@ object HardcoreLockApi {
             val envelope = PosApiClient.getJson(context, "phone-lock/status")
             val data = envelope.optJSONObject("data") ?: return null
             HardcoreLockPrefs.applyStatus(context, data)
+            DeviceGuardPrefs.applyFromStatusOrConfig(context, data)
             data
         } catch (error: Exception) {
             android.util.Log.w(TAG, "status sync failed", error)
@@ -28,6 +29,7 @@ object HardcoreLockApi {
             val envelope = PosApiClient.getJson(context, "phone-lock/config")
             val data = envelope.optJSONObject("data") ?: return null
             HardcoreLockPrefs.applyConfig(context, data)
+            DeviceGuardPrefs.applyFromStatusOrConfig(context, data)
             UsageCapMonitor.cacheCapsFromConfig(context, data)
             data
         } catch (error: Exception) {

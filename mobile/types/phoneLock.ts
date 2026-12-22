@@ -234,6 +234,30 @@ export type PhoneLockConfig = {
   activeFocus?: ActiveFocus | null;
   pending?: PendingChange[];
   todayConsequence?: Consequence | null;
+  bannedInstall?: BannedInstallSettings;
+  adultBlock?: AdultBlockSettings;
+};
+
+export type BannedInstallPackage = {
+  packageName: string;
+  label: string;
+  aliases?: string[];
+  playSearchTerms?: string[];
+  enabled: boolean;
+  builtin: boolean;
+};
+
+export type BannedInstallSettings = {
+  enabled: boolean;
+  autoRemove: boolean;
+  packages: BannedInstallPackage[];
+};
+
+export type AdultBlockSettings = {
+  enabled: boolean;
+  domains: string[];
+  keywords: string[];
+  browserPackages: string[];
 };
 
 export type PhoneLockStatus = {
@@ -267,6 +291,8 @@ export type PhoneLockStatus = {
   missionAlarmStatus?: MissionAlarmStatus | null;
   requirePhysicalKeyForUnlock?: boolean;
   windDownStatus?: WindDownCapability | null;
+  bannedInstall?: BannedInstallSettings;
+  adultBlock?: AdultBlockSettings;
 };
 
 export type OnTrackCheckIn = {

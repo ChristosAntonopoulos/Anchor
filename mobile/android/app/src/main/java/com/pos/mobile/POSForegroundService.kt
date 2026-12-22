@@ -15,11 +15,17 @@ class POSForegroundService : Service() {
     private val CHANNEL_ID = "pos_foreground_service_channel"
     private val NOTIFICATION_ID = 1
     private var unlockReceiver: PhoneUnlockReceiver? = null
+    private var packageReceiver: com.pos.mobile.phonelock.PackageChangeReceiver? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         registerUnlockReceiver()
+        registerPackageReceiver()
+        com.pos.mobile.PosApiClient.enqueue {
+            com.pos.mobile.phonelock.DeviceGuardApi.sync(applicationContext)
+            com.pos.mobile.phonelock.BannedInstallGuard.sweepInstalled(applicationContext)
+        }
         if (!UnlockReasonOverlay.isShowing) {
             PhoneUnlockStore.interruptStalePending(applicationContext)
         }
@@ -69,6 +75,8 @@ class POSForegroundService : Service() {
 
     override fun onDestroy() {
         unregisterUnlockReceiver()
+        com.pos.mobile.phonelock.PackageChangeReceiver.unregister(this, packageReceiver)
+        packageReceiver = null
         super.onDestroy()
         android.util.Log.d(TAG, "Foreground service destroyed")
     }
@@ -82,6 +90,15 @@ class POSForegroundService : Service() {
             android.util.Log.d(TAG, "Unlock receiver registered")
         } catch (error: Exception) {
             android.util.Log.e(TAG, "Could not register unlock receiver", error)
+        }
+    }
+
+    private fun registerPackageReceiver() {
+        if (packageReceiver != null) return
+        try {
+            packageReceiver = com.pos.mobile.phonelock.PackageChangeReceiver.register(this)
+        } catch (error: Exception) {
+            android.util.Log.e(TAG, "Could not register package receiver", error)
         }
     }
 

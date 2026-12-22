@@ -426,4 +426,86 @@ public class PhoneLockController : BaseController
         var localNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
         return Success(_service.Wave2.BuildWindDownStatus(entity, localNow, request));
     }
+
+    [HttpGet("guard")]
+    [ProducesResponseType(typeof(ApiResponse<DeviceGuardDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetGuard(CancellationToken ct)
+        => Success(await _service.GetGuardAsync(GetUserId(), ct));
+
+    [HttpGet("banned-install")]
+    [ProducesResponseType(typeof(ApiResponse<BannedInstallDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetBannedInstall(CancellationToken ct)
+        => Success((await _service.GetGuardAsync(GetUserId(), ct)).BannedInstall);
+
+    [HttpPut("banned-install")]
+    [ProducesResponseType(typeof(ApiResponse<BannedInstallDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateBannedInstall([FromBody] UpdateBannedInstallRequest request, CancellationToken ct)
+        => Success(await _service.UpdateBannedInstallAsync(GetUserId(), request, ct), "Banned install list saved");
+
+    [HttpPost("banned-install/packages")]
+    [ProducesResponseType(typeof(ApiResponse<BannedInstallDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpsertBannedPackage([FromBody] UpsertBannedPackageRequest request, CancellationToken ct)
+    {
+        try
+        {
+            return Success(await _service.UpsertBannedPackageAsync(GetUserId(), request, ct), "Banned package saved");
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpDelete("banned-install/packages/{packageName}")]
+    [ProducesResponseType(typeof(ApiResponse<BannedInstallDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteBannedPackage(string packageName, CancellationToken ct)
+        => Success(await _service.RemoveBannedPackageAsync(GetUserId(), packageName, ct), "Banned package removed");
+
+    [HttpGet("adult-block")]
+    [ProducesResponseType(typeof(ApiResponse<AdultBlockDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAdultBlock(CancellationToken ct)
+        => Success((await _service.GetGuardAsync(GetUserId(), ct)).AdultBlock);
+
+    [HttpPut("adult-block")]
+    [ProducesResponseType(typeof(ApiResponse<AdultBlockDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateAdultBlock([FromBody] UpdateAdultBlockRequest request, CancellationToken ct)
+        => Success(await _service.UpdateAdultBlockAsync(GetUserId(), request, ct), "Adult block list saved");
+
+    [HttpPost("adult-block/domains")]
+    [ProducesResponseType(typeof(ApiResponse<AdultBlockDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AddAdultDomain([FromBody] AdultBlockEntryRequest request, CancellationToken ct)
+    {
+        try
+        {
+            return Success(await _service.AddAdultDomainAsync(GetUserId(), request.Value, ct), "Domain added");
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpDelete("adult-block/domains/{domain}")]
+    [ProducesResponseType(typeof(ApiResponse<AdultBlockDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteAdultDomain(string domain, CancellationToken ct)
+        => Success(await _service.RemoveAdultDomainAsync(GetUserId(), domain, ct), "Domain removed");
+
+    [HttpPost("adult-block/keywords")]
+    [ProducesResponseType(typeof(ApiResponse<AdultBlockDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AddAdultKeyword([FromBody] AdultBlockEntryRequest request, CancellationToken ct)
+    {
+        try
+        {
+            return Success(await _service.AddAdultKeywordAsync(GetUserId(), request.Value, ct), "Keyword added");
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpDelete("adult-block/keywords/{keyword}")]
+    [ProducesResponseType(typeof(ApiResponse<AdultBlockDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteAdultKeyword(string keyword, CancellationToken ct)
+        => Success(await _service.RemoveAdultKeywordAsync(GetUserId(), keyword, ct), "Keyword removed");
 }

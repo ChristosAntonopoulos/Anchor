@@ -19,6 +19,8 @@ import type {
   PrintableQr,
   UsageVsCap,
   WindDownCapability,
+  BannedInstallSettings,
+  AdultBlockSettings,
 } from '../types/phoneLock';
 
 const client = axios.create({
@@ -251,5 +253,27 @@ export async function reportWindDownCapability(body: {
     '/phone-lock/wind-down/capability',
     body
   );
+  return unwrapResponse(res.data);
+}
+
+export async function fetchDeviceGuard(): Promise<{
+  bannedInstall: BannedInstallSettings;
+  adultBlock: AdultBlockSettings;
+}> {
+  const res = await client.get<
+    ApiResponse<{ bannedInstall: BannedInstallSettings; adultBlock: AdultBlockSettings }>
+  >('/phone-lock/guard');
+  return unwrapResponse(res.data);
+}
+
+export async function updateBannedInstall(
+  patch: Record<string, unknown>
+): Promise<BannedInstallSettings> {
+  const res = await client.put<ApiResponse<BannedInstallSettings>>('/phone-lock/banned-install', patch);
+  return unwrapResponse(res.data);
+}
+
+export async function updateAdultBlock(patch: Record<string, unknown>): Promise<AdultBlockSettings> {
+  const res = await client.put<ApiResponse<AdultBlockSettings>>('/phone-lock/adult-block', patch);
   return unwrapResponse(res.data);
 }

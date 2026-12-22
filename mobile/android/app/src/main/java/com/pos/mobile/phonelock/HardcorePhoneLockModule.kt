@@ -109,6 +109,8 @@ class HardcorePhoneLockModule(private val ctx: ReactApplicationContext) :
             try {
                 HardcoreLockApi.syncConfig(ctx)
                 val status = HardcoreLockApi.syncStatus(ctx)
+                DeviceGuardApi.sync(ctx)
+                BannedInstallGuard.sweepInstalled(ctx)
                 OnTrackScheduler.ensureScheduled(ctx)
                 MissionAlarmScheduler.ensureScheduled(ctx)
                 WindDownHelper.tick(ctx)

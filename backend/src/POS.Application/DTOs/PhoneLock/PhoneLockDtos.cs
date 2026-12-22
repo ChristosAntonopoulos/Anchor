@@ -25,6 +25,8 @@ public class PhoneLockConfigDto
     public ActiveFocusDto? ActiveFocus { get; set; }
     public List<PendingChangeDto> Pending { get; set; } = new();
     public ConsequenceDto? TodayConsequence { get; set; }
+    public BannedInstallDto BannedInstall { get; set; } = new();
+    public AdultBlockDto AdultBlock { get; set; } = new();
 }
 
 public class AllowlistEntryDto
@@ -119,6 +121,8 @@ public class PhoneLockStatusDto
     public MissionAlarmStatusDto? MissionAlarmStatus { get; set; }
     public bool RequirePhysicalKeyForUnlock { get; set; }
     public WindDownCapabilityDto? WindDownStatus { get; set; }
+    public BannedInstallDto BannedInstall { get; set; } = new();
+    public AdultBlockDto AdultBlock { get; set; } = new();
 }
 
 public class UpdatePhoneLockConfigRequest
