@@ -104,6 +104,7 @@ object LauncherIntents {
             if (url.contains("os/morning")) putExtra(MorningModeLauncher.EXTRA, true)
             if (url.contains("os/night")) putExtra(NightModeLauncher.EXTRA, true)
             if (url.contains("os/motivation")) putExtra(MainActivity.EXTRA_MOTIVATION, true)
+            if (url.contains("os/urge-rescue")) putExtra(MainActivity.EXTRA_URGE_RESCUE, true)
         }
         context.startActivity(intent)
     }
@@ -116,6 +117,11 @@ object LauncherIntents {
     /** One random clip (shuffle + count=1). */
     fun openMotivationRandom(context: Context) {
         openPersonalAi(context, "pos://os/motivation?shuffle=1&count=1")
+    }
+
+    fun openUrgeRescue(context: Context, source: String) {
+        val safe = if (source == "lock" || source == "overlay" || source == "home") source else "unknown"
+        openPersonalAi(context, "pos://os/urge-rescue?source=$safe")
     }
 
     fun openExternalUrl(context: Context, url: String) {

@@ -453,6 +453,24 @@ public static class MongoDbConfiguration
                     .Ascending(x => x.UserId)
                     .Ascending(x => x.LocalDate),
                 new CreateIndexOptions { Unique = true }));
+
+        var urgeRescueSettings = database.GetCollection<POS.Core.Entities.UrgeRescue.UrgeRescueSettings>("urgeRescueSettings");
+        urgeRescueSettings.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.UrgeRescue.UrgeRescueSettings>(
+                Builders<POS.Core.Entities.UrgeRescue.UrgeRescueSettings>.IndexKeys.Ascending(x => x.UserId),
+                new CreateIndexOptions { Unique = true }));
+
+        var urgeRescueWins = database.GetCollection<POS.Core.Entities.UrgeRescue.UrgeRescueWin>("urgeRescueWins");
+        urgeRescueWins.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.UrgeRescue.UrgeRescueWin>(
+                Builders<POS.Core.Entities.UrgeRescue.UrgeRescueWin>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Descending(x => x.CreatedAt)));
+        urgeRescueWins.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.UrgeRescue.UrgeRescueWin>(
+                Builders<POS.Core.Entities.UrgeRescue.UrgeRescueWin>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.LocalDate)));
     }
 
     /// <summary>

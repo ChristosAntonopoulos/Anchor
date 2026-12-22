@@ -57,7 +57,7 @@ class MainActivity : ReactActivity() {
    * so LockScreenActivity remains the lock face.
    */
   private fun applyLockPresentation(intent: Intent?) {
-    val takeover = isMorningIntent(intent) || isNightIntent(intent) || isMotivationIntent(intent)
+    val takeover = isMorningIntent(intent) || isNightIntent(intent) || isMotivationIntent(intent) || isUrgeRescueIntent(intent)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
       setShowWhenLocked(takeover)
       setTurnScreenOn(takeover)
@@ -82,8 +82,15 @@ class MainActivity : ReactActivity() {
       intent.dataString?.contains("os/motivation") == true
   }
 
+  private fun isUrgeRescueIntent(intent: Intent?): Boolean {
+    if (intent == null) return false
+    return intent.getBooleanExtra(EXTRA_URGE_RESCUE, false) ||
+      intent.dataString?.contains("os/urge-rescue") == true
+  }
+
   companion object {
     const val EXTRA_MOTIVATION = "pos_motivation"
+    const val EXTRA_URGE_RESCUE = "pos_urge_rescue"
   }
 
   private fun handleUnlockIntent(intent: Intent?) {
