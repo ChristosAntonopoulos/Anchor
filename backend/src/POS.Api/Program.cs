@@ -40,14 +40,20 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
-const long maxApkBytes = 262_144_000;
+// Gym workout MP4s are ~100–350 MB; keep APK/desktop endpoints at their own 250 MB caps.
+const long maxUploadBytes = 400_000_000;
 builder.WebHost.ConfigureKestrel(options =>
 {
-    options.Limits.MaxRequestBodySize = maxApkBytes;
+    options.Limits.MaxRequestBodySize = maxUploadBytes;
+    options.Limits.MinRequestBodyDataRate = null;
+    options.Limits.KeepAliveTimeout = TimeSpan.FromMinutes(30);
+    options.Limits.RequestHeadersTimeout = TimeSpan.FromMinutes(2);
 });
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
 {
-    options.MultipartBodyLengthLimit = maxApkBytes;
+    options.MultipartBodyLengthLimit = maxUploadBytes;
+    options.MemoryBufferThreshold = 64 * 1024;
+    options.ValueLengthLimit = int.MaxValue;
 });
 
 // Configure Serilog
@@ -165,6 +171,7 @@ builder.Services.AddScoped<POS.Application.Services.Morning.MorningModeService>(
 builder.Services.AddScoped<POS.Application.Services.Night.NightModeService>();
 builder.Services.AddScoped<POS.Application.Services.Motivation.MotivationClipService>();
 builder.Services.AddScoped<POS.Application.Services.Motivation.MotivationClipDownloadService>();
+builder.Services.AddScoped<POS.Application.Services.Gym.GymVideoService>();
 builder.Services.AddScoped<POS.Application.Services.Prep.PrepItemService>();
 builder.Services.AddScoped<POS.Application.Services.Routine.RoutineSettingsService>();
 builder.Services.AddSingleton<POS.Api.Services.AppReleaseService>();

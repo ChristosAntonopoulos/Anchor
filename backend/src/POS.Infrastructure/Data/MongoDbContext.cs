@@ -11,6 +11,7 @@ using POS.Core.Entities.Discipline;
 using POS.Core.Entities.Execution;
 using POS.Core.Entities.Meals;
 using POS.Core.Entities.Morning;
+using POS.Core.Entities.Gym;
 using POS.Core.Entities.Motivation;
 using POS.Core.Entities.Night;
 using POS.Core.Entities.Notes;
@@ -168,6 +169,9 @@ public class MongoDbContext
 
     public IMongoCollection<MotivationSettings> MotivationSettings =>
         _database.GetCollection<MotivationSettings>("motivationSettings");
+
+    public IMongoCollection<GymVideo> GymVideos =>
+        _database.GetCollection<GymVideo>("gymVideos");
 
     public IMongoCollection<RoutineSettings> RoutineSettings =>
         _database.GetCollection<RoutineSettings>("routineSettings");

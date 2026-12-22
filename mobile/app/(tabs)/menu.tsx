@@ -184,6 +184,15 @@ export default function SystemsScreen() {
             onPress={() => router.push('/(tabs)/discipline')}
           />
         </View>
+        <View style={styles.row}>
+          <SystemTile
+            icon="heart"
+            title="Gym"
+            status="Workout videos"
+            onPress={() => router.push('/more/gym' as any)}
+            wide
+          />
+        </View>
 
         <Text style={styles.section}>Attention</Text>
         <View style={styles.row}>

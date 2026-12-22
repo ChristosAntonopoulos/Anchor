@@ -21,6 +21,7 @@ test('known deep links resolve to real Expo routes', () => {
   assert.equal(resolveOsDeepLinkTarget('pos://os/morning')?.path, '/morning');
   assert.equal(resolveOsDeepLinkTarget('pos://os/night')?.path, '/night');
   assert.equal(resolveOsDeepLinkTarget('pos://os/motivation')?.path, '/motivation');
+  assert.equal(resolveOsDeepLinkTarget('pos://os/gym')?.path, '/more/gym');
   assert.equal(resolveOsDeepLinkTarget('pos://os/tasks')?.path, '/(tabs)/tasks');
   assert.equal(resolveOsDeepLinkTarget('pos://os/block')?.path, '/(tabs)/schedule');
   assert.equal(resolveOsDeepLinkTarget('pos://os/meals')?.path, '/more/meals');

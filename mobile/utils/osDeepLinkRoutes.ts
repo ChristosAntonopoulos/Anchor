@@ -82,6 +82,8 @@ export function targetForOsRoute(route: string): OsDeepLinkTarget {
       return { path: '/night', mode: 'replace', route };
     case 'motivation':
       return { path: '/motivation', mode: 'replace', route };
+    case 'gym':
+      return { path: '/more/gym', mode: 'push', route };
     case 'notifications':
       return { path: '/more/notifications', mode: 'push', route };
     case 'capture':

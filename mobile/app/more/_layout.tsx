@@ -59,6 +59,12 @@ export default function MoreLayout() {
         }}
       />
       <Stack.Screen
+        name="gym"
+        options={{
+          title: 'Gym',
+        }}
+      />
+      <Stack.Screen
         name="prep-items"
         options={{
           title: 'Prep for tomorrow',

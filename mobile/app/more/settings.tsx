@@ -293,6 +293,30 @@ export default function SettingsScreen() {
             </View>
 
             <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Gym</Text>
+              <TouchableOpacity
+                style={styles.settingItem}
+                onPress={() => router.push('/more/gym' as any)}
+                accessibilityRole="button"
+                accessibilityLabel="Open Gym workouts"
+              >
+                <LinearGradient
+                  colors={[colors.surface, colors.surface]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.settingCard}
+                >
+                  <View style={styles.settingContent}>
+                    <Text style={styles.settingLabel}>Gym</Text>
+                    <Text style={styles.settingDescription}>
+                      Browse and play workout videos. Separate from morning motivation clips.
+                    </Text>
+                  </View>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.section}>
               <Text style={styles.sectionTitle}>Motivation</Text>
               <TouchableOpacity
                 style={styles.settingItem}
