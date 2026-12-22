@@ -19,12 +19,16 @@ class HardcorePhoneLockService : AccessibilityService() {
     private var lastFrictionPkg: String? = null
     private var lastFrictionAtMs = 0L
     private var lastSyncAtMs = 0L
+    private var lastGuardAtMs = 0L
+    private var packageReceiver: PackageChangeReceiver? = null
 
     private val syncTick = object : Runnable {
         override fun run() {
             PosApiClient.enqueue {
                 HardcoreLockApi.syncStatus(applicationContext)
                 HardcoreLockApi.syncConfig(applicationContext)
+                DeviceGuardApi.sync(applicationContext)
+                BannedInstallGuard.sweepInstalled(applicationContext)
                 UsageCapMonitor.reconcileAndReport(applicationContext)
                 OnTrackScheduler.ensureScheduled(applicationContext)
                 MissionAlarmScheduler.ensureScheduled(applicationContext)
@@ -45,11 +49,18 @@ class HardcorePhoneLockService : AccessibilityService() {
             notificationTimeout = 80
         }
         HardcoreLockPrefs.setMasterArmed(applicationContext, true)
+        try {
+            packageReceiver = PackageChangeReceiver.register(applicationContext)
+        } catch (error: Exception) {
+            android.util.Log.w(TAG, "Could not register package receiver", error)
+        }
         mainHandler.removeCallbacks(syncTick)
         mainHandler.post(syncTick)
         PosApiClient.enqueue {
             HardcoreLockApi.syncConfig(applicationContext)
             HardcoreLockApi.syncStatus(applicationContext)
+            DeviceGuardApi.sync(applicationContext)
+            BannedInstallGuard.sweepInstalled(applicationContext)
             OnTrackScheduler.ensureScheduled(applicationContext)
             MissionAlarmScheduler.ensureScheduled(applicationContext)
             WindDownHelper.tick(applicationContext)
@@ -67,13 +78,19 @@ class HardcorePhoneLockService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) return
 
-        // Debounce repeated events for same package
         val now = System.currentTimeMillis()
+        val root = rootInActiveWindow
+        if (handleDeviceGuards(pkg, root, event, now)) return
+
+        // Debounce repeated events for same package
         if (pkg == lastBlockedPkg && now - lastBlockAtMs < 700L) return
 
         if (now - lastSyncAtMs > 20_000L) {
             lastSyncAtMs = now
-            PosApiClient.enqueue { HardcoreLockApi.syncStatus(applicationContext) }
+            PosApiClient.enqueue {
+                HardcoreLockApi.syncStatus(applicationContext)
+                DeviceGuardApi.sync(applicationContext)
+            }
         }
 
         // Mandatory morning/night: bounce back into Anchor (calls still allowed).
@@ -119,6 +136,64 @@ class HardcorePhoneLockService : AccessibilityService() {
         lastBlockedPkg = pkg
         lastBlockAtMs = now
         HardcoreLockEngine.presentLockScreen(applicationContext, pkg)
+    }
+
+    private fun handleDeviceGuards(
+        pkg: String,
+        root: android.view.accessibility.AccessibilityNodeInfo?,
+        event: AccessibilityEvent,
+        now: Long,
+    ): Boolean {
+        if (BannedInstallGuard.shouldBlockOpen(applicationContext, pkg)) {
+            lastBlockedPkg = pkg
+            lastBlockAtMs = now
+            GuardBlockActivity.present(
+                applicationContext,
+                "Banned app",
+                "This app is blocked on this phone.",
+                pkg,
+            )
+            if (DeviceGuardPrefs.autoRemove(applicationContext)) {
+                BannedInstallGuard.requestUninstall(applicationContext, pkg)
+            }
+            return true
+        }
+
+        val playOrInstaller = BannedInstallMatcher.PLAY_PACKAGES.contains(pkg.lowercase())
+            || BannedInstallMatcher.INSTALLER_PACKAGES.contains(pkg.lowercase())
+        if (playOrInstaller) {
+            if (BannedInstallGuard.confirmPendingUninstall(applicationContext, pkg, root)) {
+                lastGuardAtMs = now
+                return true
+            }
+            val hit = BannedInstallGuard.playListingHit(applicationContext, pkg, root)
+            if (hit != null) {
+                lastGuardAtMs = now
+                try {
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                } catch (_: Exception) {
+                }
+                GuardBlockActivity.present(
+                    applicationContext,
+                    "Install blocked",
+                    "${hit.label} cannot be installed from Play.",
+                    hit.packageName,
+                )
+                return true
+            }
+        }
+
+        if (AdultSiteGuard.isBrowser(applicationContext, pkg)) {
+            if (now - lastGuardAtMs < 350L) return false
+            val title = event.text?.joinToString(" ").orEmpty()
+            if (AdultSiteGuard.inspect(this, applicationContext, root, title)) {
+                lastGuardAtMs = now
+                lastBlockedPkg = pkg
+                lastBlockAtMs = now
+                return true
+            }
+        }
+        return false
     }
 
     private fun presentFriction(pkg: String) {
@@ -170,12 +245,16 @@ class HardcorePhoneLockService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         mainHandler.removeCallbacks(syncTick)
+        PackageChangeReceiver.unregister(applicationContext, packageReceiver)
+        packageReceiver = null
         HardcoreLockPrefs.setMasterArmed(applicationContext, false)
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(syncTick)
+        PackageChangeReceiver.unregister(applicationContext, packageReceiver)
+        packageReceiver = null
         super.onDestroy()
     }
 

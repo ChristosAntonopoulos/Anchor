@@ -155,7 +155,9 @@ public class PhoneLockService
             Counters = counters,
             MissionAlarmStatus = mission,
             RequirePhysicalKeyForUnlock = config.PhysicalKey.Enabled && config.PhysicalKey.RequireForUnlock,
-            WindDownStatus = _wave2.BuildWindDownStatus(config, localNow)
+            WindDownStatus = _wave2.BuildWindDownStatus(config, localNow),
+            BannedInstall = DeviceGuardMapper.MapBanned(config.BannedInstall),
+            AdultBlock = DeviceGuardMapper.MapAdult(config.AdultBlock)
         };
     }
 
@@ -675,6 +677,11 @@ public class PhoneLockService
         {
             EnsureAnchorNeverBlocked(existing);
             EnsureWave2Defaults(existing);
+            if (EnsureDeviceGuardDefaults(existing))
+            {
+                existing.UpdatedAt = DateTime.UtcNow;
+                await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == existing.Id, existing, cancellationToken: ct);
+            }
             return existing;
         }
 
@@ -700,6 +707,8 @@ public class PhoneLockService
             Friction = PhoneLockDefaults.DefaultFriction(),
             HabitPrice = PhoneLockDefaults.DefaultHabitPrice(),
             WindDown = PhoneLockDefaults.DefaultWindDown(),
+            BannedInstall = DeviceGuardMapper.DefaultBannedInstall(),
+            AdultBlock = DeviceGuardMapper.DefaultAdultBlock(),
             Timezone = "Europe/Athens"
         };
         await _context.PhoneLockConfigs.InsertOneAsync(created, cancellationToken: ct);
@@ -918,6 +927,49 @@ public class PhoneLockService
         config.Friction.FrictionPackages ??= new();
     }
 
+    internal static bool EnsureDeviceGuardDefaults(PhoneLockConfig config)
+    {
+        var changed = false;
+        if (config.BannedInstall == null)
+        {
+            config.BannedInstall = DeviceGuardMapper.DefaultBannedInstall();
+            changed = true;
+        }
+        else
+        {
+            config.BannedInstall.Packages ??= new();
+        }
+
+        if (config.AdultBlock == null)
+        {
+            config.AdultBlock = DeviceGuardMapper.DefaultAdultBlock();
+            changed = true;
+        }
+        else
+        {
+            config.AdultBlock.Domains ??= new();
+            config.AdultBlock.Keywords ??= new();
+            config.AdultBlock.BrowserPackages ??= new();
+            if (config.AdultBlock.Domains.Count == 0)
+            {
+                config.AdultBlock.Domains = DeviceGuardDefaults.DefaultAdultDomains();
+                changed = true;
+            }
+            if (config.AdultBlock.Keywords.Count == 0)
+            {
+                config.AdultBlock.Keywords = DeviceGuardDefaults.DefaultAdultKeywords();
+                changed = true;
+            }
+            if (config.AdultBlock.BrowserPackages.Count == 0)
+            {
+                config.AdultBlock.BrowserPackages = DeviceGuardDefaults.DefaultBrowserPackages();
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
     private static bool IsProtectedPackage(string packageName)
     {
         var p = packageName.ToLowerInvariant();
@@ -987,7 +1039,9 @@ public class PhoneLockService
             },
             ActiveFocus = config.ActiveFocus == null ? null : PhoneLockWave2Service.MapFocus(config.ActiveFocus),
             Pending = pending,
-            TodayConsequence = consequence
+            TodayConsequence = consequence,
+            BannedInstall = DeviceGuardMapper.MapBanned(config.BannedInstall),
+            AdultBlock = DeviceGuardMapper.MapAdult(config.AdultBlock)
         };
     }
 
@@ -1063,5 +1117,177 @@ public class PhoneLockService
         TriggeredLock = e.TriggeredLock,
         DeviceId = e.DeviceId,
         Platform = e.Platform
+    };
+
+    public async Task<DeviceGuardDto> GetGuardAsync(string userId, CancellationToken ct = default)
+    {
+        var config = await EnsureConfigAsync(userId, ct);
+        return new DeviceGuardDto
+        {
+            BannedInstall = DeviceGuardMapper.MapBanned(config.BannedInstall),
+            AdultBlock = DeviceGuardMapper.MapAdult(config.AdultBlock)
+        };
+    }
+
+    public async Task<BannedInstallDto> UpdateBannedInstallAsync(
+        string userId,
+        UpdateBannedInstallRequest request,
+        CancellationToken ct = default)
+    {
+        var config = await EnsureConfigAsync(userId, ct);
+        config.BannedInstall ??= DeviceGuardMapper.DefaultBannedInstall();
+        if (request.Enabled.HasValue) config.BannedInstall.Enabled = request.Enabled.Value;
+        if (request.AutoRemove.HasValue) config.BannedInstall.AutoRemove = request.AutoRemove.Value;
+        if (request.Packages != null)
+        {
+            config.BannedInstall.Packages = request.Packages
+                .Select(ToBannedPackage)
+                .Where(p => !string.IsNullOrWhiteSpace(p.PackageName))
+                .GroupBy(p => p.PackageName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .ToList();
+        }
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapBanned(config.BannedInstall);
+    }
+
+    public async Task<BannedInstallDto> UpsertBannedPackageAsync(
+        string userId,
+        UpsertBannedPackageRequest request,
+        CancellationToken ct = default)
+    {
+        var pkg = DeviceGuardMapper.NormalizePackage(request.PackageName);
+        if (string.IsNullOrWhiteSpace(pkg))
+            throw new ArgumentException("packageName is required");
+
+        var config = await EnsureConfigAsync(userId, ct);
+        config.BannedInstall ??= DeviceGuardMapper.DefaultBannedInstall();
+        config.BannedInstall.Packages ??= new();
+        var existing = config.BannedInstall.Packages.FirstOrDefault(p =>
+            string.Equals(p.PackageName, pkg, StringComparison.OrdinalIgnoreCase));
+        if (existing == null)
+        {
+            config.BannedInstall.Packages.Add(new BannedInstallPackage
+            {
+                PackageName = pkg,
+                Label = string.IsNullOrWhiteSpace(request.Label) ? pkg : request.Label.Trim(),
+                Aliases = DeviceGuardMapper.NormalizeList(request.Aliases),
+                PlaySearchTerms = (request.PlaySearchTerms ?? new()).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).ToList(),
+                Enabled = request.Enabled ?? true,
+                Builtin = false
+            });
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(request.Label)) existing.Label = request.Label.Trim();
+            if (request.Aliases != null) existing.Aliases = DeviceGuardMapper.NormalizeList(request.Aliases);
+            if (request.PlaySearchTerms != null)
+                existing.PlaySearchTerms = request.PlaySearchTerms.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).ToList();
+            if (request.Enabled.HasValue) existing.Enabled = request.Enabled.Value;
+        }
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapBanned(config.BannedInstall);
+    }
+
+    public async Task<BannedInstallDto> RemoveBannedPackageAsync(
+        string userId,
+        string packageName,
+        CancellationToken ct = default)
+    {
+        var pkg = DeviceGuardMapper.NormalizePackage(packageName);
+        var config = await EnsureConfigAsync(userId, ct);
+        config.BannedInstall ??= DeviceGuardMapper.DefaultBannedInstall();
+        config.BannedInstall.Packages = (config.BannedInstall.Packages ?? new())
+            .Where(p => !string.Equals(p.PackageName, pkg, StringComparison.OrdinalIgnoreCase)
+                        && !(p.Aliases ?? new()).Any(a => string.Equals(a, pkg, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapBanned(config.BannedInstall);
+    }
+
+    public async Task<AdultBlockDto> UpdateAdultBlockAsync(
+        string userId,
+        UpdateAdultBlockRequest request,
+        CancellationToken ct = default)
+    {
+        var config = await EnsureConfigAsync(userId, ct);
+        config.AdultBlock ??= DeviceGuardMapper.DefaultAdultBlock();
+        if (request.Enabled.HasValue) config.AdultBlock.Enabled = request.Enabled.Value;
+        if (request.Domains != null)
+            config.AdultBlock.Domains = request.Domains.Select(DeviceGuardMapper.NormalizeDomain).Where(d => d.Length > 0).Distinct().ToList();
+        if (request.Keywords != null)
+            config.AdultBlock.Keywords = DeviceGuardMapper.NormalizeList(request.Keywords);
+        if (request.BrowserPackages != null)
+            config.AdultBlock.BrowserPackages = DeviceGuardMapper.NormalizeList(request.BrowserPackages);
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapAdult(config.AdultBlock);
+    }
+
+    public async Task<AdultBlockDto> AddAdultDomainAsync(string userId, string value, CancellationToken ct = default)
+    {
+        var domain = DeviceGuardMapper.NormalizeDomain(value);
+        if (string.IsNullOrWhiteSpace(domain)) throw new ArgumentException("domain is required");
+        var config = await EnsureConfigAsync(userId, ct);
+        config.AdultBlock ??= DeviceGuardMapper.DefaultAdultBlock();
+        config.AdultBlock.Domains ??= new();
+        if (!config.AdultBlock.Domains.Any(d => string.Equals(d, domain, StringComparison.OrdinalIgnoreCase)))
+            config.AdultBlock.Domains.Add(domain);
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapAdult(config.AdultBlock);
+    }
+
+    public async Task<AdultBlockDto> RemoveAdultDomainAsync(string userId, string value, CancellationToken ct = default)
+    {
+        var domain = DeviceGuardMapper.NormalizeDomain(value);
+        var config = await EnsureConfigAsync(userId, ct);
+        config.AdultBlock ??= DeviceGuardMapper.DefaultAdultBlock();
+        config.AdultBlock.Domains = (config.AdultBlock.Domains ?? new())
+            .Where(d => !string.Equals(DeviceGuardMapper.NormalizeDomain(d), domain, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapAdult(config.AdultBlock);
+    }
+
+    public async Task<AdultBlockDto> AddAdultKeywordAsync(string userId, string value, CancellationToken ct = default)
+    {
+        var keyword = (value ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(keyword)) throw new ArgumentException("keyword is required");
+        var config = await EnsureConfigAsync(userId, ct);
+        config.AdultBlock ??= DeviceGuardMapper.DefaultAdultBlock();
+        config.AdultBlock.Keywords ??= new();
+        if (!config.AdultBlock.Keywords.Any(k => string.Equals(k, keyword, StringComparison.OrdinalIgnoreCase)))
+            config.AdultBlock.Keywords.Add(keyword);
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapAdult(config.AdultBlock);
+    }
+
+    public async Task<AdultBlockDto> RemoveAdultKeywordAsync(string userId, string value, CancellationToken ct = default)
+    {
+        var keyword = (value ?? string.Empty).Trim().ToLowerInvariant();
+        var config = await EnsureConfigAsync(userId, ct);
+        config.AdultBlock ??= DeviceGuardMapper.DefaultAdultBlock();
+        config.AdultBlock.Keywords = (config.AdultBlock.Keywords ?? new())
+            .Where(k => !string.Equals(k, keyword, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapAdult(config.AdultBlock);
+    }
+
+    private static BannedInstallPackage ToBannedPackage(BannedInstallPackageDto dto) => new()
+    {
+        PackageName = DeviceGuardMapper.NormalizePackage(dto.PackageName),
+        Label = string.IsNullOrWhiteSpace(dto.Label) ? dto.PackageName.Trim() : dto.Label.Trim(),
+        Aliases = DeviceGuardMapper.NormalizeList(dto.Aliases),
+        PlaySearchTerms = (dto.PlaySearchTerms ?? new()).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).ToList(),
+        Enabled = dto.Enabled,
+        Builtin = dto.Builtin
     };
 }

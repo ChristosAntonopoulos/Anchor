@@ -25,6 +25,8 @@ import type {
   PhoneLockStatus,
   PrintableQr,
   UsageVsCap,
+  BannedInstallSettings,
+  AdultBlockSettings,
 } from '../../types/phoneLock';
 import {
   cancelPendingChange,
@@ -33,12 +35,15 @@ import {
   fetchEmergencyPassStatus,
   fetchOnTrackScore,
   fetchPendingChanges,
+  fetchDeviceGuard,
   fetchPhoneLockConfig,
   fetchPhoneLockKeys,
   fetchPhoneLockStatus,
   fetchPrintableQr,
   fetchUsageVsCap,
   manualPhoneLock,
+  updateAdultBlock,
+  updateBannedInstall,
   registerPhoneLockKey,
   rotatePhoneLockKey,
   startFocusSession,
@@ -138,11 +143,13 @@ export default function PhoneLockScreen() {
   const [instantMinutes, setInstantMinutes] = useState('30');
   const [focusNote, setFocusNote] = useState('');
   const [frictionPkg, setFrictionPkg] = useState('');
+  const [bannedInstall, setBannedInstall] = useState<BannedInstallSettings | null>(null);
+  const [adultBlock, setAdultBlock] = useState<AdultBlockSettings | null>(null);
 
   const refresh = useCallback(async () => {
     setBusy(true);
     try {
-      const [c, s, sc, u, k, p, ep] = await Promise.all([
+      const [c, s, sc, u, k, p, ep, guard] = await Promise.all([
         fetchPhoneLockConfig(),
         fetchPhoneLockStatus(),
         fetchOnTrackScore().catch(() => null),
@@ -150,6 +157,7 @@ export default function PhoneLockScreen() {
         fetchPhoneLockKeys().catch(() => []),
         fetchPendingChanges().catch(() => []),
         fetchEmergencyPassStatus().catch(() => null),
+        fetchDeviceGuard().catch(() => null),
       ]);
       setConfig(c);
       setStatus(s);
@@ -158,6 +166,8 @@ export default function PhoneLockScreen() {
       setKeys(k);
       setPending(p.length ? p : c.pending ?? []);
       setPass(ep);
+      setBannedInstall(guard?.bannedInstall ?? c.bannedInstall ?? null);
+      setAdultBlock(guard?.adultBlock ?? c.adultBlock ?? null);
       if (hasPhoneLockNative()) {
         await syncPhoneLockFromApi();
         setPerms(await getPhoneLockPermissions());
@@ -338,6 +348,44 @@ export default function PhoneLockScreen() {
               </Text>
             </>
           )}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.section}>Install + Chrome guard</Text>
+          <Text style={styles.body}>
+            These stay on even when Phone Lock is off. Lists live on the API so packages and
+            domains can change without a new APK. Accessibility must stay enabled.
+          </Text>
+          <ToggleRow
+            label="Block banned Play installs"
+            meta={(bannedInstall?.packages ?? [])
+              .filter((p) => p.enabled)
+              .map((p) => p.label || p.packageName)
+              .join(', ') || 'Boo, WhatsApp, WhatsApp Business'}
+            value={bannedInstall?.enabled ?? true}
+            onChange={(v) => {
+              void updateBannedInstall({ enabled: v }).then((next) => {
+                setBannedInstall(next);
+                if (hasPhoneLockNative()) void syncPhoneLockFromApi();
+              });
+            }}
+          />
+          <ToggleRow
+            label="Auto-remove if installed"
+            meta="Starts the system uninstall prompt. Silent uninstall needs Device Owner."
+            value={bannedInstall?.autoRemove ?? true}
+            onChange={(v) => {
+              void updateBannedInstall({ autoRemove: v }).then(setBannedInstall);
+            }}
+          />
+          <ToggleRow
+            label="Block adult sites in Chrome"
+            meta={`${adultBlock?.domains?.length ?? 0} domains · includes incognito when the address bar is visible`}
+            value={adultBlock?.enabled ?? true}
+            onChange={(v) => {
+              void updateAdultBlock({ enabled: v }).then(setAdultBlock);
+            }}
+          />
         </View>
 
         <View style={styles.card}>
