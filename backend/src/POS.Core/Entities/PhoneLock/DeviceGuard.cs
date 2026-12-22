@@ -53,10 +53,60 @@ public class AdultBlockSettings
     public List<string> BrowserPackages { get; set; } = DeviceGuardDefaults.DefaultBrowserPackages();
 }
 
+[BsonIgnoreExtraElements]
+public class PrivateDnsSettings
+{
+    [BsonElement("enabled")]
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>DoT hostname. Default CleanBrowsing family filter; API-swappable to NextDNS / Control D.</summary>
+    [BsonElement("hostname")]
+    public string Hostname { get; set; } = DeviceGuardDefaults.DefaultPrivateDnsHostname;
+
+    /// <summary>cleanbrowsing | nextdns | controld | custom</summary>
+    [BsonElement("provider")]
+    public string Provider { get; set; } = "cleanbrowsing";
+}
+
+[BsonIgnoreExtraElements]
+public class OverrideExitSettings
+{
+    [BsonElement("enabled")]
+    public bool Enabled { get; set; } = true;
+
+    [BsonElement("chordHoldMs")]
+    public int ChordHoldMs { get; set; } = 5000;
+
+    [BsonElement("hiddenHoldMs")]
+    public int HiddenHoldMs { get; set; } = 10000;
+
+    [BsonElement("countdownSeconds")]
+    public int CountdownSeconds { get; set; } = 60;
+
+    [BsonElement("pausePhrase")]
+    public string PausePhrase { get; set; } = DeviceGuardDefaults.DefaultPausePhrase;
+
+    [BsonElement("releasePhrase")]
+    public string ReleasePhrase { get; set; } = DeviceGuardDefaults.DefaultReleasePhrase;
+
+    [BsonElement("tempPauseMinutes")]
+    public int TempPauseMinutes { get; set; } = 15;
+
+    [BsonElement("maxPausesPerDay")]
+    public int MaxPausesPerDay { get; set; } = 1;
+
+    [BsonElement("permanentCoolingHours")]
+    public int PermanentCoolingHours { get; set; } = 24;
+}
+
 public static class DeviceGuardDefaults
 {
     /// <summary>Verified Play package for Boo Dating (not enter.boo.dating).</summary>
     public const string BooPackage = "enterprises.dating.boo";
+
+    public const string DefaultPrivateDnsHostname = "family-filter-dns.cleanbrowsing.org";
+    public const string DefaultPausePhrase = "I need a 15 minute pause";
+    public const string DefaultReleasePhrase = "I permanently release this phone lock";
 
     public static List<BannedInstallPackage> DefaultBannedPackages() => new()
     {

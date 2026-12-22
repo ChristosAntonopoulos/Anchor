@@ -11,6 +11,8 @@ object DeviceGuardPrefs {
     private const val KEY_SYNCED = "synced"
     private const val KEY_PENDING_UNINSTALL = "pendingUninstallPkg"
     private const val KEY_PENDING_UNTIL = "pendingUninstallUntilMs"
+    private const val KEY_DNS_JSON = "privateDnsJson"
+    private const val KEY_OVERRIDE_JSON = "overrideExitJson"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
@@ -18,16 +20,27 @@ object DeviceGuardPrefs {
     fun applyGuard(context: Context, data: JSONObject) {
         val banned = data.optJSONObject("bannedInstall") ?: JSONObject()
         val adult = data.optJSONObject("adultBlock") ?: JSONObject()
-        prefs(context).edit()
+        val editor = prefs(context).edit()
             .putString(KEY_BANNED_JSON, banned.toString())
             .putString(KEY_ADULT_JSON, adult.toString())
             .putBoolean(KEY_SYNCED, true)
-            .apply()
+        data.optJSONObject("privateDns")?.let { editor.putString(KEY_DNS_JSON, it.toString()) }
+        data.optJSONObject("overrideExit")?.let { editor.putString(KEY_OVERRIDE_JSON, it.toString()) }
+        editor.apply()
     }
 
     fun applyFromStatusOrConfig(context: Context, data: JSONObject) {
-        if (data.has("bannedInstall") || data.has("adultBlock")) {
+        if (data.has("bannedInstall") || data.has("adultBlock") || data.has("privateDns") || data.has("overrideExit")) {
             applyGuard(context, data)
+        }
+        if (data.has("overridePauseUntilUtc") || data.has("overridePauseActive")) {
+            val until = data.optString("overridePauseUntilUtc")
+            if (data.optBoolean("overridePauseActive", false) && until.isNotBlank()) {
+                val ms = parseUtcMs(until)
+                if (ms > 0L) HardcoreLockPrefs.setOverridePauseUntil(context, ms)
+            } else if (!data.optBoolean("overridePauseActive", false)) {
+                HardcoreLockPrefs.setOverridePauseUntil(context, 0L)
+            }
         }
     }
 
@@ -80,6 +93,28 @@ object DeviceGuardPrefs {
         else synced.map { it.lowercase() }.toSet()
     }
 
+    fun privateDnsEnabled(context: Context): Boolean =
+        dnsJson(context).optBoolean("enabled", true)
+
+    fun privateDnsHostname(context: Context): String =
+        dnsJson(context).optString("hostname", "family-filter-dns.cleanbrowsing.org")
+            .ifBlank { "family-filter-dns.cleanbrowsing.org" }
+
+    fun overrideEnabled(context: Context): Boolean =
+        overrideJson(context).optBoolean("enabled", true)
+
+    fun overrideCountdownSeconds(context: Context): Int =
+        overrideJson(context).optInt("countdownSeconds", 60).coerceIn(15, 180)
+
+    fun overrideChordHoldMs(context: Context): Long =
+        overrideJson(context).optInt("chordHoldMs", 5000).coerceIn(3000, 15000).toLong()
+
+    fun overrideHiddenHoldMs(context: Context): Long =
+        overrideJson(context).optInt("hiddenHoldMs", 10000).coerceIn(5000, 20000).toLong()
+
+    fun tempPauseMinutes(context: Context): Int =
+        overrideJson(context).optInt("tempPauseMinutes", 15).coerceIn(1, 15)
+
     fun setPendingUninstall(context: Context, packageName: String, ttlMs: Long = 20_000L) {
         prefs(context).edit()
             .putString(KEY_PENDING_UNINSTALL, packageName.lowercase())
@@ -99,6 +134,8 @@ object DeviceGuardPrefs {
 
     private fun bannedJson(context: Context): JSONObject = read(context, KEY_BANNED_JSON)
     private fun adultJson(context: Context): JSONObject = read(context, KEY_ADULT_JSON)
+    private fun dnsJson(context: Context): JSONObject = read(context, KEY_DNS_JSON)
+    private fun overrideJson(context: Context): JSONObject = read(context, KEY_OVERRIDE_JSON)
 
     private fun read(context: Context, key: String): JSONObject {
         val raw = prefs(context).getString(key, "{}") ?: "{}"
@@ -106,6 +143,17 @@ object DeviceGuardPrefs {
             JSONObject(raw)
         } catch (_: Exception) {
             JSONObject()
+        }
+    }
+
+    private fun parseUtcMs(raw: String): Long {
+        return try {
+            val cleaned = raw.trim().removeSuffix("Z")
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+            fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+            fmt.parse(cleaned.take(19))?.time ?: 0L
+        } catch (_: Exception) {
+            0L
         }
     }
 

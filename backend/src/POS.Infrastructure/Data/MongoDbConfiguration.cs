@@ -404,6 +404,13 @@ public static class MongoDbConfiguration
                     .Ascending(x => x.UserId)
                     .Descending(x => x.AtUtc)));
 
+        var phoneLockOverrides = database.GetCollection<POS.Core.Entities.PhoneLock.PhoneLockOverrideLog>("phoneLockOverrideLogs");
+        phoneLockOverrides.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.PhoneLock.PhoneLockOverrideLog>(
+                Builders<POS.Core.Entities.PhoneLock.PhoneLockOverrideLog>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Descending(x => x.AtUtc)));
+
         var motivationClips = database.GetCollection<POS.Core.Entities.Motivation.MotivationClip>("motivationClips");
         motivationClips.Indexes.CreateOne(
             new CreateIndexModel<POS.Core.Entities.Motivation.MotivationClip>(

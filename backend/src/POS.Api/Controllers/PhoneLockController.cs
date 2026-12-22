@@ -508,4 +508,52 @@ public class PhoneLockController : BaseController
     [ProducesResponseType(typeof(ApiResponse<AdultBlockDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> DeleteAdultKeyword(string keyword, CancellationToken ct)
         => Success(await _service.RemoveAdultKeywordAsync(GetUserId(), keyword, ct), "Keyword removed");
+
+    [HttpGet("private-dns")]
+    [ProducesResponseType(typeof(ApiResponse<PrivateDnsSettingsDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPrivateDns(CancellationToken ct)
+        => Success((await _service.GetConfigAsync(GetUserId(), ct)).PrivateDns);
+
+    [HttpPut("private-dns")]
+    [ProducesResponseType(typeof(ApiResponse<PrivateDnsSettingsDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdatePrivateDns([FromBody] UpdatePrivateDnsRequest request, CancellationToken ct)
+        => Success(await _service.UpdatePrivateDnsAsync(GetUserId(), request, ct), "Private DNS saved");
+
+    [HttpGet("override-exit")]
+    [ProducesResponseType(typeof(ApiResponse<OverrideExitSettingsDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetOverrideExit(CancellationToken ct)
+        => Success((await _service.GetConfigAsync(GetUserId(), ct)).OverrideExit);
+
+    [HttpPut("override-exit")]
+    [ProducesResponseType(typeof(ApiResponse<OverrideExitSettingsDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateOverrideExit([FromBody] UpdateOverrideExitRequest request, CancellationToken ct)
+        => Success(await _service.UpdateOverrideExitAsync(GetUserId(), request, ct), "Override exit saved");
+
+    [HttpGet("overrides")]
+    [ProducesResponseType(typeof(ApiResponse<List<PhoneLockOverrideDto>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListOverrides(CancellationToken ct)
+        => Success(await _service.ListOverridesAsync(GetUserId(), ct));
+
+    [HttpGet("overrides/status")]
+    [ProducesResponseType(typeof(ApiResponse<PhoneLockOverrideStatusDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> OverrideStatus(CancellationToken ct)
+        => Success(await _service.GetOverrideStatusAsync(GetUserId(), ct));
+
+    [HttpPost("overrides")]
+    [ProducesResponseType(typeof(ApiResponse<PhoneLockOverrideStatusDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RecordOverride([FromBody] PhoneLockOverrideRequest request, CancellationToken ct)
+    {
+        try
+        {
+            return Success(await _service.RecordOverrideAsync(GetUserId(), request, ct), "Override recorded");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
 }

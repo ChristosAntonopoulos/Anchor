@@ -26,9 +26,6 @@ object UsageCapMonitor {
     }
 
     fun reconcileAndReport(context: Context) {
-        if (!HardcoreLockPrefs.isEnabled(context) || !hasUsageAccess(context)) return
-        val configCaps = HardcoreLockPrefs.onTrackJson(context) // placeholder; caps come from status
-        // Prefer status-synced cap list via a side channel: store caps packages from last status sync
         val prefs = context.getSharedPreferences("hardcore_phone_lock", Context.MODE_PRIVATE)
         val capsRaw = prefs.getString("dailyCapsJson", "[]") ?: "[]"
         val caps = try {
@@ -37,7 +34,6 @@ object UsageCapMonitor {
             JSONArray()
         }
         if (caps.length() == 0) {
-            // Still report empty so API stays fresh when caps added later — skip network noise
             return
         }
 
@@ -50,7 +46,16 @@ object UsageCapMonitor {
 
         val resetTime = prefs.getString("dailyCapResetTime", "04:00") ?: "04:00"
         val (startMs, endMs, localDate) = dayWindow(resetTime)
-        val used = queryForegroundMinutes(context, packageNames, startMs, endMs)
+        val stats = if (hasUsageAccess(context)) {
+            queryForegroundMinutes(context, packageNames, startMs, endMs)
+        } else {
+            emptyMap()
+        }
+        val live = AccessibilityUsageTracker.snapshotMinutes(packageNames, startMs)
+        val used = packageNames.associateWith { pkg ->
+            val key = pkg.lowercase()
+            maxOf(stats[pkg] ?: stats[key] ?: 0.0, live[key] ?: live[pkg] ?: 0.0)
+        }.filterValues { it > 0.0 }
         val report = used.entries.map { it.key to it.value }
         val result = HardcoreLockApi.reportUsage(context, report, localDate) ?: return
         val locked = JSONArray()

@@ -209,12 +209,9 @@ class DistractionGuardModule : Module() {
   }
 
   private fun syncMonitoring(context: android.content.Context, settings: JSONObject): Boolean {
-    return if (settings.optBoolean("enabled", false) && settings.optBoolean("setupComplete", false)) {
-      GuardMonitorService.start(context)
-    } else {
-      GuardMonitorService.stop(context)
-      false
-    }
+    // Enforcement folded into Phone Lock. Keep Guard prefs for insights only.
+    GuardMonitorService.stop(context)
+    return false
   }
 
   private fun mapToJson(map: Map<String, Any?>): JSONObject {

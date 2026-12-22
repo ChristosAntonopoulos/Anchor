@@ -147,6 +147,8 @@ public class MongoDbContext
         _database.GetCollection<PhoneLockConsequenceDay>("phoneLockConsequenceDays");
     public IMongoCollection<PhoneLockEventLog> PhoneLockEventLogs =>
         _database.GetCollection<PhoneLockEventLog>("phoneLockEventLogs");
+    public IMongoCollection<PhoneLockOverrideLog> PhoneLockOverrideLogs =>
+        _database.GetCollection<PhoneLockOverrideLog>("phoneLockOverrideLogs");
 
     public IMongoCollection<ExecutionProfile> ExecutionProfiles =>
         _database.GetCollection<ExecutionProfile>("executionProfiles");

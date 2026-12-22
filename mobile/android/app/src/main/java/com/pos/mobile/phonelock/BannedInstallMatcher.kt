@@ -49,13 +49,30 @@ object BannedInstallMatcher {
         return enabledPackages(rules).contains(pkg)
     }
 
+    fun isPlayHome(haystack: String): Boolean {
+        if (haystack.isBlank()) return false
+        val lower = haystack.lowercase()
+        val homeCues = listOf("for you", "top charts", "categories", "editors' choice", "play pass")
+        val listingCues = listOf(
+            "install", "uninstall", "about this app", "in-app purchases",
+            "contains ads", "everyone", "rated for",
+        )
+        val looksHome = homeCues.any { lower.contains(it) }
+        val looksListing = listingCues.any { lower.contains(it) }
+        return looksHome && !looksListing
+    }
+
     fun haystackHits(haystack: String, rules: List<BannedPackageRule>): BannedPackageRule? {
         if (haystack.isBlank()) return null
         val lower = haystack.lowercase()
+        val playHome = isPlayHome(haystack)
+        val listingCues = listOf("install", "uninstall", "about this app", "in-app purchases")
+        val listing = listingCues.any { lower.contains(it) }
         for (rule in rules.filter { it.enabled }) {
             val pkg = rule.packageName.lowercase()
             if (pkg.isNotBlank() && lower.contains(pkg)) return rule
             if (rule.aliases.any { it.isNotBlank() && lower.contains(it.lowercase()) }) return rule
+            if (playHome) continue
             if (rule.playSearchTerms.any { term ->
                     val t = term.trim().lowercase()
                     t.isNotBlank() && lower.contains(t)
@@ -64,9 +81,9 @@ object BannedInstallMatcher {
                 return rule
             }
             val label = rule.label.trim().lowercase()
-            if (label.length >= 6 && lower.contains(label)) return rule
-            // Short labels such as "Boo" need a dating/app cue so Play home is not blocked.
-            if (label == "boo" && (lower.contains("boo dating") || lower.contains("dating app"))) {
+            // Label match only on a listing/search page, never on Play home cards.
+            if (listing && label.length >= 6 && lower.contains(label)) return rule
+            if (label == "boo" && listing && (lower.contains("boo dating") || lower.contains("dating app"))) {
                 return rule
             }
         }

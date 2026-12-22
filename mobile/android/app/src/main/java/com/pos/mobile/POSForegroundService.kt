@@ -7,7 +7,9 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 
 class POSForegroundService : Service() {
@@ -16,6 +18,18 @@ class POSForegroundService : Service() {
     private val NOTIFICATION_ID = 1
     private var unlockReceiver: PhoneUnlockReceiver? = null
     private var packageReceiver: com.pos.mobile.phonelock.PackageChangeReceiver? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val watchdogTick = object : Runnable {
+        override fun run() {
+            com.pos.mobile.PosApiClient.enqueue {
+                com.pos.mobile.phonelock.HardcoreLockApi.syncConfig(applicationContext)
+                com.pos.mobile.phonelock.HardcoreLockApi.syncStatus(applicationContext)
+                com.pos.mobile.phonelock.DeviceGuardApi.sync(applicationContext)
+                com.pos.mobile.phonelock.PhoneLockWatchdog.heartbeat(applicationContext)
+            }
+            handler.postDelayed(this, 45_000L)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -30,6 +44,8 @@ class POSForegroundService : Service() {
             PhoneUnlockStore.interruptStalePending(applicationContext)
         }
         PhoneUnlockApi.enqueueSync(applicationContext)
+        handler.removeCallbacks(watchdogTick)
+        handler.post(watchdogTick)
         android.util.Log.d(TAG, "Foreground service created")
     }
 
@@ -74,6 +90,7 @@ class POSForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(watchdogTick)
         unregisterUnlockReceiver()
         com.pos.mobile.phonelock.PackageChangeReceiver.unregister(this, packageReceiver)
         packageReceiver = null

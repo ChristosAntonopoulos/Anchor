@@ -20,6 +20,92 @@ public static class DeviceGuardMapper
         BrowserPackages = DeviceGuardDefaults.DefaultBrowserPackages()
     };
 
+    public static PrivateDnsSettings DefaultPrivateDns() => new()
+    {
+        Enabled = true,
+        Hostname = DeviceGuardDefaults.DefaultPrivateDnsHostname,
+        Provider = "cleanbrowsing"
+    };
+
+    public static OverrideExitSettings DefaultOverrideExit() => new();
+
+    public static PrivateDnsSettingsDto MapPrivateDns(PrivateDnsSettings? settings)
+    {
+        settings ??= DefaultPrivateDns();
+        var host = string.IsNullOrWhiteSpace(settings.Hostname)
+            ? DeviceGuardDefaults.DefaultPrivateDnsHostname
+            : settings.Hostname.Trim().ToLowerInvariant();
+        return new PrivateDnsSettingsDto
+        {
+            Enabled = settings.Enabled,
+            Hostname = host,
+            Provider = string.IsNullOrWhiteSpace(settings.Provider) ? "custom" : settings.Provider.Trim().ToLowerInvariant()
+        };
+    }
+
+    public static OverrideExitSettingsDto MapOverrideExit(OverrideExitSettings? settings)
+    {
+        settings ??= DefaultOverrideExit();
+        return new OverrideExitSettingsDto
+        {
+            Enabled = settings.Enabled,
+            ChordHoldMs = settings.ChordHoldMs,
+            HiddenHoldMs = settings.HiddenHoldMs,
+            CountdownSeconds = settings.CountdownSeconds,
+            PausePhrase = string.IsNullOrWhiteSpace(settings.PausePhrase)
+                ? DeviceGuardDefaults.DefaultPausePhrase
+                : settings.PausePhrase,
+            ReleasePhrase = string.IsNullOrWhiteSpace(settings.ReleasePhrase)
+                ? DeviceGuardDefaults.DefaultReleasePhrase
+                : settings.ReleasePhrase,
+            TempPauseMinutes = settings.TempPauseMinutes,
+            MaxPausesPerDay = settings.MaxPausesPerDay,
+            PermanentCoolingHours = settings.PermanentCoolingHours
+        };
+    }
+
+    public static PrivateDnsSettings FromPrivateDnsDto(PrivateDnsSettingsDto dto) => new()
+    {
+        Enabled = dto.Enabled,
+        Hostname = string.IsNullOrWhiteSpace(dto.Hostname)
+            ? DeviceGuardDefaults.DefaultPrivateDnsHostname
+            : dto.Hostname.Trim().ToLowerInvariant(),
+        Provider = string.IsNullOrWhiteSpace(dto.Provider) ? "custom" : dto.Provider.Trim().ToLowerInvariant()
+    };
+
+    public static OverrideExitSettings FromOverrideExitDto(OverrideExitSettingsDto dto) => new()
+    {
+        Enabled = dto.Enabled,
+        ChordHoldMs = Math.Clamp(dto.ChordHoldMs, 3000, 15000),
+        HiddenHoldMs = Math.Clamp(dto.HiddenHoldMs, 5000, 20000),
+        CountdownSeconds = Math.Clamp(dto.CountdownSeconds, 15, 180),
+        PausePhrase = string.IsNullOrWhiteSpace(dto.PausePhrase)
+            ? DeviceGuardDefaults.DefaultPausePhrase
+            : dto.PausePhrase.Trim(),
+        ReleasePhrase = string.IsNullOrWhiteSpace(dto.ReleasePhrase)
+            ? DeviceGuardDefaults.DefaultReleasePhrase
+            : dto.ReleasePhrase.Trim(),
+        TempPauseMinutes = Math.Clamp(dto.TempPauseMinutes, 1, 15),
+        MaxPausesPerDay = Math.Clamp(dto.MaxPausesPerDay, 1, 3),
+        PermanentCoolingHours = Math.Clamp(dto.PermanentCoolingHours, 1, 72)
+    };
+
+    public static bool IsBannedCapPackage(string? packageName, BannedInstallSettings? banned)
+    {
+        var pkg = NormalizePackage(packageName);
+        if (pkg.Length == 0) return false;
+        banned ??= DefaultBannedInstall();
+        foreach (var rule in banned.Packages ?? new())
+        {
+            if (!rule.Enabled) continue;
+            if (string.Equals(NormalizePackage(rule.PackageName), pkg, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if ((rule.Aliases ?? new()).Any(a => string.Equals(NormalizePackage(a), pkg, StringComparison.OrdinalIgnoreCase)))
+                return true;
+        }
+        return pkg is "com.whatsapp" or "com.whatsapp.w4b";
+    }
+
     public static BannedInstallDto MapBanned(BannedInstallSettings? settings)
     {
         settings ??= DefaultBannedInstall();

@@ -25,6 +25,20 @@ class DeviceGuardMatcherTest {
         assertNotNull(BannedInstallMatcher.haystackHits("search boo dating app", rules))
         assertNull(BannedInstallMatcher.haystackHits("Play Store home recommended for you", rules))
         assertNull(BannedInstallMatcher.haystackHits("Halloween boo stickers", rules))
+        assertNull(
+            BannedInstallMatcher.haystackHits(
+                "For you Top charts Categories WhatsApp Messenger Instagram",
+                rules,
+            )
+        )
+        assertTrue(BannedInstallMatcher.isPlayHome("For you Top charts Categories"))
+        assertFalse(BannedInstallMatcher.isPlayHome("WhatsApp Messenger Install About this app"))
+        assertNull(
+            BannedInstallMatcher.haystackHits(
+                "For you Top charts Categories recommended for you",
+                rules,
+            )
+        )
     }
 
     @Test

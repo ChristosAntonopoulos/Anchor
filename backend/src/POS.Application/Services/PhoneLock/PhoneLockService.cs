@@ -111,7 +111,11 @@ public class PhoneLockService
         var caps = await BuildUsageVsCapAsync(userId, config, localDate, consequence, ct);
         var capLocked = caps.Apps.Where(a => a.CapHit).Select(a => a.PackageName).ToList();
 
-        var active = IsLockEffectivelyActive(config, checklist.Remaining);
+        await ApplyDuePermanentReleaseAsync(userId, config, ct);
+        var pauseUntil = await GetOverridePauseUntilAsync(userId, ct);
+        var pauseActive = pauseUntil.HasValue && pauseUntil.Value > DateTime.UtcNow;
+
+        var active = IsLockEffectivelyActive(config, checklist.Remaining) && !pauseActive;
         var remainingSeconds = RemainingSeconds(config.ActiveLock);
         var pending = await _wave2.ListPendingAsync(userId, ct);
         var counters = await _wave2.GetCountersAsync(userId, config, ct);
@@ -157,7 +161,11 @@ public class PhoneLockService
             RequirePhysicalKeyForUnlock = config.PhysicalKey.Enabled && config.PhysicalKey.RequireForUnlock,
             WindDownStatus = _wave2.BuildWindDownStatus(config, localNow),
             BannedInstall = DeviceGuardMapper.MapBanned(config.BannedInstall),
-            AdultBlock = DeviceGuardMapper.MapAdult(config.AdultBlock)
+            AdultBlock = DeviceGuardMapper.MapAdult(config.AdultBlock),
+            PrivateDns = DeviceGuardMapper.MapPrivateDns(config.PrivateDns),
+            OverrideExit = DeviceGuardMapper.MapOverrideExit(config.OverrideExit),
+            OverridePauseActive = await IsOverridePauseActiveAsync(userId, ct),
+            OverridePauseUntilUtc = await GetOverridePauseUntilAsync(userId, ct)
         };
     }
 
@@ -328,6 +336,8 @@ public class PhoneLockService
             throw new ArgumentException("packageName is required");
         if (request.MinutesPerDay < 1)
             throw new ArgumentException("minutesPerDay must be >= 1");
+        if (DeviceGuardMapper.IsBannedCapPackage(pkg, config.BannedInstall))
+            throw new ArgumentException("Banned install packages cannot have a usage cap");
 
         var existing = config.DailyCaps.FirstOrDefault(c =>
             string.Equals(c.PackageName, pkg, StringComparison.OrdinalIgnoreCase));
@@ -677,7 +687,10 @@ public class PhoneLockService
         {
             EnsureAnchorNeverBlocked(existing);
             EnsureWave2Defaults(existing);
-            if (EnsureDeviceGuardDefaults(existing))
+            var changed = EnsureDeviceGuardDefaults(existing);
+            if (EnsureUnificationDefaults(existing)) changed = true;
+            if (StripBannedAppCaps(existing)) changed = true;
+            if (changed)
             {
                 existing.UpdatedAt = DateTime.UtcNow;
                 await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == existing.Id, existing, cancellationToken: ct);
@@ -709,6 +722,8 @@ public class PhoneLockService
             WindDown = PhoneLockDefaults.DefaultWindDown(),
             BannedInstall = DeviceGuardMapper.DefaultBannedInstall(),
             AdultBlock = DeviceGuardMapper.DefaultAdultBlock(),
+            PrivateDns = DeviceGuardMapper.DefaultPrivateDns(),
+            OverrideExit = DeviceGuardMapper.DefaultOverrideExit(),
             Timezone = "Europe/Athens"
         };
         await _context.PhoneLockConfigs.InsertOneAsync(created, cancellationToken: ct);
@@ -970,6 +985,37 @@ public class PhoneLockService
         return changed;
     }
 
+    internal static bool EnsureUnificationDefaults(PhoneLockConfig config)
+    {
+        var changed = false;
+        if (config.PrivateDns == null)
+        {
+            config.PrivateDns = DeviceGuardMapper.DefaultPrivateDns();
+            changed = true;
+        }
+        else if (string.IsNullOrWhiteSpace(config.PrivateDns.Hostname))
+        {
+            config.PrivateDns.Hostname = DeviceGuardDefaults.DefaultPrivateDnsHostname;
+            changed = true;
+        }
+
+        if (config.OverrideExit == null)
+        {
+            config.OverrideExit = DeviceGuardMapper.DefaultOverrideExit();
+            changed = true;
+        }
+        return changed;
+    }
+
+    internal static bool StripBannedAppCaps(PhoneLockConfig config)
+    {
+        var before = config.DailyCaps?.Count ?? 0;
+        config.DailyCaps = (config.DailyCaps ?? new())
+            .Where(c => !DeviceGuardMapper.IsBannedCapPackage(c.PackageName, config.BannedInstall))
+            .ToList();
+        return config.DailyCaps.Count != before;
+    }
+
     private static bool IsProtectedPackage(string packageName)
     {
         var p = packageName.ToLowerInvariant();
@@ -1041,7 +1087,9 @@ public class PhoneLockService
             Pending = pending,
             TodayConsequence = consequence,
             BannedInstall = DeviceGuardMapper.MapBanned(config.BannedInstall),
-            AdultBlock = DeviceGuardMapper.MapAdult(config.AdultBlock)
+            AdultBlock = DeviceGuardMapper.MapAdult(config.AdultBlock),
+            PrivateDns = DeviceGuardMapper.MapPrivateDns(config.PrivateDns),
+            OverrideExit = DeviceGuardMapper.MapOverrideExit(config.OverrideExit)
         };
     }
 
@@ -1125,7 +1173,9 @@ public class PhoneLockService
         return new DeviceGuardDto
         {
             BannedInstall = DeviceGuardMapper.MapBanned(config.BannedInstall),
-            AdultBlock = DeviceGuardMapper.MapAdult(config.AdultBlock)
+            AdultBlock = DeviceGuardMapper.MapAdult(config.AdultBlock),
+            PrivateDns = DeviceGuardMapper.MapPrivateDns(config.PrivateDns),
+            OverrideExit = DeviceGuardMapper.MapOverrideExit(config.OverrideExit)
         };
     }
 
@@ -1136,17 +1186,23 @@ public class PhoneLockService
     {
         var config = await EnsureConfigAsync(userId, ct);
         config.BannedInstall ??= DeviceGuardMapper.DefaultBannedInstall();
-        if (request.Enabled.HasValue) config.BannedInstall.Enabled = request.Enabled.Value;
-        if (request.AutoRemove.HasValue) config.BannedInstall.AutoRemove = request.AutoRemove.Value;
+        var next = CloneBanned(config.BannedInstall);
+        if (request.Enabled.HasValue) next.Enabled = request.Enabled.Value;
+        if (request.AutoRemove.HasValue) next.AutoRemove = request.AutoRemove.Value;
         if (request.Packages != null)
         {
-            config.BannedInstall.Packages = request.Packages
+            next.Packages = request.Packages
                 .Select(ToBannedPackage)
                 .Where(p => !string.IsNullOrWhiteSpace(p.PackageName))
                 .GroupBy(p => p.PackageName, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First())
                 .ToList();
         }
+        var nextDto = DeviceGuardMapper.MapBanned(next);
+        if (await TryQueueGuardLoosenAsync(userId, config, new UpdatePhoneLockConfigRequest { BannedInstall = nextDto }, "bannedInstall.loosen", IsBannedLooser(config.BannedInstall, nextDto), ct))
+            return DeviceGuardMapper.MapBanned(config.BannedInstall);
+        config.BannedInstall = next;
+        StripBannedAppCaps(config);
         config.UpdatedAt = DateTime.UtcNow;
         await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
         return DeviceGuardMapper.MapBanned(config.BannedInstall);
@@ -1186,7 +1242,15 @@ public class PhoneLockService
                 existing.PlaySearchTerms = request.PlaySearchTerms.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).ToList();
             if (request.Enabled.HasValue) existing.Enabled = request.Enabled.Value;
         }
+        var loosening = existing != null && request.Enabled == false;
+        if (await TryQueueGuardLoosenAsync(userId, config, new UpdatePhoneLockConfigRequest { BannedInstall = DeviceGuardMapper.MapBanned(config.BannedInstall) }, "bannedInstall.loosen", loosening, ct))
+        {
+            // Reload would still have the queued package; return current without the disable.
+            var fresh = await EnsureConfigAsync(userId, ct);
+            return DeviceGuardMapper.MapBanned(fresh.BannedInstall);
+        }
         config.UpdatedAt = DateTime.UtcNow;
+        StripBannedAppCaps(config);
         await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
         return DeviceGuardMapper.MapBanned(config.BannedInstall);
     }
@@ -1199,10 +1263,19 @@ public class PhoneLockService
         var pkg = DeviceGuardMapper.NormalizePackage(packageName);
         var config = await EnsureConfigAsync(userId, ct);
         config.BannedInstall ??= DeviceGuardMapper.DefaultBannedInstall();
-        config.BannedInstall.Packages = (config.BannedInstall.Packages ?? new())
+        var remaining = (config.BannedInstall.Packages ?? new())
             .Where(p => !string.Equals(p.PackageName, pkg, StringComparison.OrdinalIgnoreCase)
                         && !(p.Aliases ?? new()).Any(a => string.Equals(a, pkg, StringComparison.OrdinalIgnoreCase)))
             .ToList();
+        var nextDto = DeviceGuardMapper.MapBanned(new BannedInstallSettings
+        {
+            Enabled = config.BannedInstall.Enabled,
+            AutoRemove = config.BannedInstall.AutoRemove,
+            Packages = remaining
+        });
+        if (await TryQueueGuardLoosenAsync(userId, config, new UpdatePhoneLockConfigRequest { BannedInstall = nextDto }, "bannedInstall.loosen", true, ct))
+            return DeviceGuardMapper.MapBanned(config.BannedInstall);
+        config.BannedInstall.Packages = remaining;
         config.UpdatedAt = DateTime.UtcNow;
         await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
         return DeviceGuardMapper.MapBanned(config.BannedInstall);
@@ -1215,13 +1288,26 @@ public class PhoneLockService
     {
         var config = await EnsureConfigAsync(userId, ct);
         config.AdultBlock ??= DeviceGuardMapper.DefaultAdultBlock();
-        if (request.Enabled.HasValue) config.AdultBlock.Enabled = request.Enabled.Value;
-        if (request.Domains != null)
-            config.AdultBlock.Domains = request.Domains.Select(DeviceGuardMapper.NormalizeDomain).Where(d => d.Length > 0).Distinct().ToList();
-        if (request.Keywords != null)
-            config.AdultBlock.Keywords = DeviceGuardMapper.NormalizeList(request.Keywords);
-        if (request.BrowserPackages != null)
-            config.AdultBlock.BrowserPackages = DeviceGuardMapper.NormalizeList(request.BrowserPackages);
+        var next = new AdultBlockSettings
+        {
+            Enabled = request.Enabled ?? config.AdultBlock.Enabled,
+            Domains = request.Domains != null
+                ? request.Domains.Select(DeviceGuardMapper.NormalizeDomain).Where(d => d.Length > 0).Distinct().ToList()
+                : (config.AdultBlock.Domains ?? new()).ToList(),
+            Keywords = request.Keywords != null
+                ? DeviceGuardMapper.NormalizeList(request.Keywords)
+                : (config.AdultBlock.Keywords ?? new()).ToList(),
+            BrowserPackages = request.BrowserPackages != null
+                ? DeviceGuardMapper.NormalizeList(request.BrowserPackages)
+                : (config.AdultBlock.BrowserPackages ?? new()).ToList()
+        };
+        var nextDto = DeviceGuardMapper.MapAdult(next);
+        var looser = (config.AdultBlock.Enabled && !next.Enabled)
+            || (config.AdultBlock.Domains ?? new()).Any(d => !(next.Domains ?? new()).Contains(d, StringComparer.OrdinalIgnoreCase))
+            || (config.AdultBlock.Keywords ?? new()).Any(k => !(next.Keywords ?? new()).Contains(k, StringComparer.OrdinalIgnoreCase));
+        if (await TryQueueGuardLoosenAsync(userId, config, new UpdatePhoneLockConfigRequest { AdultBlock = nextDto }, "adultBlock.loosen", looser, ct))
+            return DeviceGuardMapper.MapAdult(config.AdultBlock);
+        config.AdultBlock = next;
         config.UpdatedAt = DateTime.UtcNow;
         await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
         return DeviceGuardMapper.MapAdult(config.AdultBlock);
@@ -1246,9 +1332,14 @@ public class PhoneLockService
         var domain = DeviceGuardMapper.NormalizeDomain(value);
         var config = await EnsureConfigAsync(userId, ct);
         config.AdultBlock ??= DeviceGuardMapper.DefaultAdultBlock();
-        config.AdultBlock.Domains = (config.AdultBlock.Domains ?? new())
+        var remaining = (config.AdultBlock.Domains ?? new())
             .Where(d => !string.Equals(DeviceGuardMapper.NormalizeDomain(d), domain, StringComparison.OrdinalIgnoreCase))
             .ToList();
+        var nextDto = DeviceGuardMapper.MapAdult(config.AdultBlock);
+        nextDto.Domains = remaining;
+        if (await TryQueueGuardLoosenAsync(userId, config, new UpdatePhoneLockConfigRequest { AdultBlock = nextDto }, "adultBlock.loosen", remaining.Count < (config.AdultBlock.Domains ?? new()).Count, ct))
+            return DeviceGuardMapper.MapAdult(config.AdultBlock);
+        config.AdultBlock.Domains = remaining;
         config.UpdatedAt = DateTime.UtcNow;
         await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
         return DeviceGuardMapper.MapAdult(config.AdultBlock);
@@ -1273,13 +1364,288 @@ public class PhoneLockService
         var keyword = (value ?? string.Empty).Trim().ToLowerInvariant();
         var config = await EnsureConfigAsync(userId, ct);
         config.AdultBlock ??= DeviceGuardMapper.DefaultAdultBlock();
-        config.AdultBlock.Keywords = (config.AdultBlock.Keywords ?? new())
+        var remaining = (config.AdultBlock.Keywords ?? new())
             .Where(k => !string.Equals(k, keyword, StringComparison.OrdinalIgnoreCase))
             .ToList();
+        var nextDto = DeviceGuardMapper.MapAdult(config.AdultBlock);
+        nextDto.Keywords = remaining;
+        if (await TryQueueGuardLoosenAsync(userId, config, new UpdatePhoneLockConfigRequest { AdultBlock = nextDto }, "adultBlock.loosen", remaining.Count < (config.AdultBlock.Keywords ?? new()).Count, ct))
+            return DeviceGuardMapper.MapAdult(config.AdultBlock);
+        config.AdultBlock.Keywords = remaining;
         config.UpdatedAt = DateTime.UtcNow;
         await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
         return DeviceGuardMapper.MapAdult(config.AdultBlock);
     }
+
+    public async Task<PrivateDnsSettingsDto> UpdatePrivateDnsAsync(
+        string userId,
+        UpdatePrivateDnsRequest request,
+        CancellationToken ct = default)
+    {
+        var config = await EnsureConfigAsync(userId, ct);
+        config.PrivateDns ??= DeviceGuardMapper.DefaultPrivateDns();
+        var next = DeviceGuardMapper.MapPrivateDns(config.PrivateDns);
+        if (request.Enabled.HasValue) next.Enabled = request.Enabled.Value;
+        if (!string.IsNullOrWhiteSpace(request.Hostname)) next.Hostname = request.Hostname.Trim().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(request.Provider)) next.Provider = request.Provider.Trim().ToLowerInvariant();
+        var looser = (config.PrivateDns.Enabled && !next.Enabled)
+            || !string.Equals(config.PrivateDns.Hostname, next.Hostname, StringComparison.OrdinalIgnoreCase);
+        if (await TryQueueGuardLoosenAsync(userId, config, new UpdatePhoneLockConfigRequest { PrivateDns = next }, "privateDns.loosen", looser, ct))
+            return DeviceGuardMapper.MapPrivateDns(config.PrivateDns);
+        config.PrivateDns = DeviceGuardMapper.FromPrivateDnsDto(next);
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapPrivateDns(config.PrivateDns);
+    }
+
+    public async Task<OverrideExitSettingsDto> UpdateOverrideExitAsync(
+        string userId,
+        UpdateOverrideExitRequest request,
+        CancellationToken ct = default)
+    {
+        var config = await EnsureConfigAsync(userId, ct);
+        config.OverrideExit ??= DeviceGuardMapper.DefaultOverrideExit();
+        var next = DeviceGuardMapper.MapOverrideExit(config.OverrideExit);
+        if (request.Enabled.HasValue) next.Enabled = request.Enabled.Value;
+        if (request.ChordHoldMs.HasValue) next.ChordHoldMs = request.ChordHoldMs.Value;
+        if (request.HiddenHoldMs.HasValue) next.HiddenHoldMs = request.HiddenHoldMs.Value;
+        if (request.CountdownSeconds.HasValue) next.CountdownSeconds = request.CountdownSeconds.Value;
+        if (!string.IsNullOrWhiteSpace(request.PausePhrase)) next.PausePhrase = request.PausePhrase.Trim();
+        if (!string.IsNullOrWhiteSpace(request.ReleasePhrase)) next.ReleasePhrase = request.ReleasePhrase.Trim();
+        if (request.TempPauseMinutes.HasValue) next.TempPauseMinutes = request.TempPauseMinutes.Value;
+        if (request.MaxPausesPerDay.HasValue) next.MaxPausesPerDay = request.MaxPausesPerDay.Value;
+        if (request.PermanentCoolingHours.HasValue) next.PermanentCoolingHours = request.PermanentCoolingHours.Value;
+        var current = DeviceGuardMapper.MapOverrideExit(config.OverrideExit);
+        var looser = (current.Enabled && !next.Enabled)
+            || next.CountdownSeconds < current.CountdownSeconds
+            || next.TempPauseMinutes > current.TempPauseMinutes
+            || next.MaxPausesPerDay > current.MaxPausesPerDay
+            || next.PermanentCoolingHours < current.PermanentCoolingHours
+            || !string.Equals(current.PausePhrase, next.PausePhrase, StringComparison.Ordinal)
+            || !string.Equals(current.ReleasePhrase, next.ReleasePhrase, StringComparison.Ordinal);
+        if (await TryQueueGuardLoosenAsync(userId, config, new UpdatePhoneLockConfigRequest { OverrideExit = next }, "overrideExit.loosen", looser, ct))
+            return DeviceGuardMapper.MapOverrideExit(config.OverrideExit);
+        config.OverrideExit = DeviceGuardMapper.FromOverrideExitDto(next);
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapOverrideExit(config.OverrideExit);
+    }
+
+    public async Task<PhoneLockOverrideStatusDto> GetOverrideStatusAsync(string userId, CancellationToken ct = default)
+    {
+        var config = await EnsureConfigAsync(userId, ct);
+        await ApplyDuePermanentReleaseAsync(userId, config, ct);
+        var localDate = CapLocalDate(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, await ResolveTzAsync(config, userId, ct)), config.DailyCapResetTime);
+        var pauses = await CountPausesTodayAsync(userId, localDate, ct);
+        var pauseUntil = await GetOverridePauseUntilAsync(userId, ct);
+        var pending = await GetPendingPermanentAsync(userId, ct);
+        var settings = DeviceGuardMapper.MapOverrideExit(config.OverrideExit);
+        return new PhoneLockOverrideStatusDto
+        {
+            PauseActive = pauseUntil.HasValue && pauseUntil.Value > DateTime.UtcNow,
+            PauseUntilUtc = pauseUntil,
+            PausesUsedToday = pauses,
+            MaxPausesPerDay = settings.MaxPausesPerDay,
+            PermanentPending = pending != null,
+            PermanentAppliesAtUtc = pending?.AppliesAtUtc,
+            Settings = settings
+        };
+    }
+
+    public async Task<List<PhoneLockOverrideDto>> ListOverridesAsync(string userId, CancellationToken ct = default)
+    {
+        var rows = await _context.PhoneLockOverrideLogs
+            .Find(r => r.UserId == userId)
+            .SortByDescending(r => r.AtUtc)
+            .Limit(100)
+            .ToListAsync(ct);
+        return rows.Select(MapOverride).ToList();
+    }
+
+    public async Task<PhoneLockOverrideStatusDto> RecordOverrideAsync(
+        string userId,
+        PhoneLockOverrideRequest request,
+        CancellationToken ct = default)
+    {
+        var config = await EnsureConfigAsync(userId, ct);
+        config.OverrideExit ??= DeviceGuardMapper.DefaultOverrideExit();
+        if (!config.OverrideExit.Enabled)
+            throw new InvalidOperationException("Emergency override is disabled");
+
+        var kind = (request.Kind ?? "pause").Trim().ToLowerInvariant();
+        var settings = config.OverrideExit;
+        var phrase = (request.Phrase ?? string.Empty).Trim();
+        var tz = await ResolveTzAsync(config, userId, ct);
+        var localDate = CapLocalDate(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz), config.DailyCapResetTime);
+
+        if (kind == "pause")
+        {
+            if (!string.Equals(phrase, settings.PausePhrase, StringComparison.Ordinal))
+                throw new InvalidOperationException("Pause phrase did not match");
+            var used = await CountPausesTodayAsync(userId, localDate, ct);
+            if (used >= settings.MaxPausesPerDay)
+                throw new InvalidOperationException("Daily pause already used");
+            var until = DateTime.UtcNow.AddMinutes(Math.Clamp(settings.TempPauseMinutes, 1, 15));
+            await InsertOverrideAsync(userId, "pause", localDate, true, request, until, null, ct);
+        }
+        else if (kind == "permanent_request")
+        {
+            if (!string.Equals(phrase, settings.ReleasePhrase, StringComparison.Ordinal))
+                throw new InvalidOperationException("Release phrase did not match");
+            var applies = DateTime.UtcNow.AddHours(Math.Clamp(settings.PermanentCoolingHours, 1, 72));
+            await InsertOverrideAsync(userId, "permanent_request", localDate, true, request, null, applies, ct);
+        }
+        else if (kind == "permanent_apply")
+        {
+            var pending = await GetPendingPermanentAsync(userId, ct)
+                ?? throw new InvalidOperationException("No permanent release is cooling off");
+            if (pending.AppliesAtUtc.HasValue && pending.AppliesAtUtc.Value > DateTime.UtcNow)
+                throw new InvalidOperationException("Permanent release is still cooling off");
+            if (!string.Equals(phrase, settings.ReleasePhrase, StringComparison.Ordinal))
+                throw new InvalidOperationException("Release phrase did not match");
+            config.Enabled = false;
+            config.ActiveLock = null;
+            config.UpdatedAt = DateTime.UtcNow;
+            await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+            await InsertOverrideAsync(userId, "permanent_apply", localDate, true, request, null, null, ct);
+        }
+        else if (kind == "permanent_cancel")
+        {
+            await InsertOverrideAsync(userId, "permanent_cancel", localDate, true, request, null, null, ct);
+        }
+        else
+        {
+            throw new ArgumentException("kind must be pause, permanent_request, permanent_apply, or permanent_cancel");
+        }
+
+        return await GetOverrideStatusAsync(userId, ct);
+    }
+
+    private async Task<bool> TryQueueGuardLoosenAsync(
+        string userId,
+        PhoneLockConfig config,
+        UpdatePhoneLockConfigRequest patch,
+        string label,
+        bool loosening,
+        CancellationToken ct)
+    {
+        if (!loosening || !config.CoolingOff.Enabled) return false;
+        await _wave2.QueueLoosenAsync(userId, patch, new List<string> { label }, config, ct);
+        return true;
+    }
+
+    private static bool IsBannedLooser(BannedInstallSettings current, BannedInstallDto next)
+    {
+        if (current.Enabled && !next.Enabled) return true;
+        if (current.AutoRemove && !next.AutoRemove) return true;
+        var currentPkgs = (current.Packages ?? new()).Where(p => p.Enabled)
+            .Select(p => DeviceGuardMapper.NormalizePackage(p.PackageName))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var nextPkgs = (next.Packages ?? new()).Where(p => p.Enabled)
+            .Select(p => DeviceGuardMapper.NormalizePackage(p.PackageName))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return currentPkgs.Any(p => !nextPkgs.Contains(p));
+    }
+
+    private static BannedInstallSettings CloneBanned(BannedInstallSettings src) => new()
+    {
+        Enabled = src.Enabled,
+        AutoRemove = src.AutoRemove,
+        Packages = (src.Packages ?? new()).Select(p => new BannedInstallPackage
+        {
+            PackageName = p.PackageName,
+            Label = p.Label,
+            Aliases = (p.Aliases ?? new()).ToList(),
+            PlaySearchTerms = (p.PlaySearchTerms ?? new()).ToList(),
+            Enabled = p.Enabled,
+            Builtin = p.Builtin
+        }).ToList()
+    };
+
+    private async Task InsertOverrideAsync(
+        string userId,
+        string kind,
+        string localDate,
+        bool matched,
+        PhoneLockOverrideRequest request,
+        DateTime? pauseUntil,
+        DateTime? appliesAt,
+        CancellationToken ct)
+    {
+        await _context.PhoneLockOverrideLogs.InsertOneAsync(new PhoneLockOverrideLog
+        {
+            UserId = userId,
+            Kind = kind,
+            LocalDate = localDate,
+            PhraseMatched = matched,
+            Source = string.IsNullOrWhiteSpace(request.Source) ? "device" : request.Source.Trim(),
+            Note = request.Note,
+            AtUtc = DateTime.UtcNow,
+            PauseUntilUtc = pauseUntil,
+            AppliesAtUtc = appliesAt,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        }, cancellationToken: ct);
+    }
+
+    private async Task<int> CountPausesTodayAsync(string userId, string localDate, CancellationToken ct)
+    {
+        return (int)await _context.PhoneLockOverrideLogs.CountDocumentsAsync(
+            r => r.UserId == userId && r.Kind == "pause" && r.LocalDate == localDate,
+            cancellationToken: ct);
+    }
+
+    private async Task<DateTime?> GetOverridePauseUntilAsync(string userId, CancellationToken ct)
+    {
+        var last = await _context.PhoneLockOverrideLogs
+            .Find(r => r.UserId == userId && r.Kind == "pause")
+            .SortByDescending(r => r.AtUtc)
+            .FirstOrDefaultAsync(ct);
+        return last?.PauseUntilUtc;
+    }
+
+    private async Task<bool> IsOverridePauseActiveAsync(string userId, CancellationToken ct)
+    {
+        var until = await GetOverridePauseUntilAsync(userId, ct);
+        return until.HasValue && until.Value > DateTime.UtcNow;
+    }
+
+    private async Task<PhoneLockOverrideLog?> GetPendingPermanentAsync(string userId, CancellationToken ct)
+    {
+        var lastRequest = await _context.PhoneLockOverrideLogs
+            .Find(r => r.UserId == userId && r.Kind == "permanent_request")
+            .SortByDescending(r => r.AtUtc)
+            .FirstOrDefaultAsync(ct);
+        if (lastRequest == null) return null;
+        var later = await _context.PhoneLockOverrideLogs
+            .Find(r => r.UserId == userId
+                       && (r.Kind == "permanent_apply" || r.Kind == "permanent_cancel")
+                       && r.AtUtc >= lastRequest.AtUtc)
+            .AnyAsync(ct);
+        return later ? null : lastRequest;
+    }
+
+    private async Task ApplyDuePermanentReleaseAsync(string userId, PhoneLockConfig config, CancellationToken ct)
+    {
+        var pending = await GetPendingPermanentAsync(userId, ct);
+        if (pending?.AppliesAtUtc == null || pending.AppliesAtUtc.Value > DateTime.UtcNow) return;
+        // Cooling elapsed; keep pending until the user types the phrase again (permanent_apply).
+        _ = userId;
+        _ = config;
+    }
+
+    private static PhoneLockOverrideDto MapOverride(PhoneLockOverrideLog row) => new()
+    {
+        Id = row.Id,
+        Kind = row.Kind,
+        LocalDate = row.LocalDate,
+        PhraseMatched = row.PhraseMatched,
+        Source = row.Source,
+        Note = row.Note,
+        AtUtc = row.AtUtc,
+        AppliesAtUtc = row.AppliesAtUtc,
+        PauseUntilUtc = row.PauseUntilUtc
+    };
 
     private static BannedInstallPackage ToBannedPackage(BannedInstallPackageDto dto) => new()
     {

@@ -236,6 +236,8 @@ export type PhoneLockConfig = {
   todayConsequence?: Consequence | null;
   bannedInstall?: BannedInstallSettings;
   adultBlock?: AdultBlockSettings;
+  privateDns?: PrivateDnsSettings;
+  overrideExit?: OverrideExitSettings;
 };
 
 export type BannedInstallPackage = {
@@ -258,6 +260,24 @@ export type AdultBlockSettings = {
   domains: string[];
   keywords: string[];
   browserPackages: string[];
+};
+
+export type PrivateDnsSettings = {
+  enabled: boolean;
+  hostname: string;
+  provider: string;
+};
+
+export type OverrideExitSettings = {
+  enabled: boolean;
+  chordHoldMs: number;
+  hiddenHoldMs: number;
+  countdownSeconds: number;
+  pausePhrase: string;
+  releasePhrase: string;
+  tempPauseMinutes: number;
+  maxPausesPerDay: number;
+  permanentCoolingHours: number;
 };
 
 export type PhoneLockStatus = {
@@ -293,6 +313,10 @@ export type PhoneLockStatus = {
   windDownStatus?: WindDownCapability | null;
   bannedInstall?: BannedInstallSettings;
   adultBlock?: AdultBlockSettings;
+  privateDns?: PrivateDnsSettings;
+  overrideExit?: OverrideExitSettings;
+  overridePauseActive?: boolean;
+  overridePauseUntilUtc?: string | null;
 };
 
 export type OnTrackCheckIn = {
@@ -345,4 +369,10 @@ export type PhoneLockPermissions = {
   physicalKeyEnabled?: boolean;
   focusActive?: boolean;
   missionAlarmEnabled?: boolean;
+  privateDns?: boolean;
+  deviceOwner?: boolean;
+  privateDnsHostname?: string;
+  deviceOwnerAdb?: string;
+  tamperActive?: boolean;
+  heartbeatFresh?: boolean;
 };

@@ -27,6 +27,8 @@ import type {
   UsageVsCap,
   BannedInstallSettings,
   AdultBlockSettings,
+  PrivateDnsSettings,
+  OverrideExitSettings,
 } from '../../types/phoneLock';
 import {
   cancelPendingChange,
@@ -44,6 +46,8 @@ import {
   manualPhoneLock,
   updateAdultBlock,
   updateBannedInstall,
+  updatePrivateDns,
+  updateOverrideExit,
   registerPhoneLockKey,
   rotatePhoneLockKey,
   startFocusSession,
@@ -145,6 +149,9 @@ export default function PhoneLockScreen() {
   const [frictionPkg, setFrictionPkg] = useState('');
   const [bannedInstall, setBannedInstall] = useState<BannedInstallSettings | null>(null);
   const [adultBlock, setAdultBlock] = useState<AdultBlockSettings | null>(null);
+  const [privateDns, setPrivateDns] = useState<PrivateDnsSettings | null>(null);
+  const [overrideExit, setOverrideExit] = useState<OverrideExitSettings | null>(null);
+  const [dnsHostname, setDnsHostname] = useState('family-filter-dns.cleanbrowsing.org');
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -168,6 +175,10 @@ export default function PhoneLockScreen() {
       setPass(ep);
       setBannedInstall(guard?.bannedInstall ?? c.bannedInstall ?? null);
       setAdultBlock(guard?.adultBlock ?? c.adultBlock ?? null);
+      const dns = guard?.privateDns ?? c.privateDns ?? s.privateDns ?? null;
+      setPrivateDns(dns);
+      if (dns?.hostname) setDnsHostname(dns.hostname);
+      setOverrideExit(guard?.overrideExit ?? c.overrideExit ?? s.overrideExit ?? null);
       if (hasPhoneLockNative()) {
         await syncPhoneLockFromApi();
         setPerms(await getPhoneLockPermissions());
@@ -263,8 +274,8 @@ export default function PhoneLockScreen() {
       >
         <Text style={styles.hero}>Phone Lock</Text>
         <Text style={styles.sub}>
-          Hardcore lock + wave 2. Features ship disabled; toggle individually. Escape code is set in
-          config.emergency (API) — hold+code is bug escape only when physical key is on.
+          One lock surface: calls-only, daily caps, Play bans, adult filter, morning/night routine.
+          Distraction Guard enforcement lives here. Escape code is set in config.emergency (API).
         </Text>
 
         <View style={styles.card}>
@@ -297,6 +308,20 @@ export default function PhoneLockScreen() {
             <Text style={styles.meta}>
               Unlocks today: {status.counters.deviceUnlocks}/{status.counters.deviceUnlockCap}
             </Text>
+          ) : null}
+          {status?.overridePauseActive ? (
+            <Text style={styles.meta}>
+              Override pause active until {status.overridePauseUntilUtc ?? 'soon'}
+            </Text>
+          ) : null}
+          {hasPhoneLockNative() ? (
+            <>
+              <Text style={styles.meta}>
+                Armed: {perms?.masterArmed ? 'Accessibility live' : 'Accessibility off'} · heartbeat{' '}
+                {perms?.heartbeatFresh ? 'fresh' : 'stale'}
+                {perms?.tamperActive ? ' · tamper detected' : ''}
+              </Text>
+            </>
           ) : null}
         </View>
 
@@ -341,10 +366,30 @@ export default function PhoneLockScreen() {
                 granted={Boolean(perms?.writeSettings)}
                 onGrant={() => void openPhoneLockWriteSettings()}
               />
+              <PermRow
+                label={`Private DNS (${perms?.privateDnsHostname || privateDns?.hostname || 'family-filter-dns.cleanbrowsing.org'})`}
+                granted={Boolean(perms?.privateDns)}
+                onGrant={() => void Linking.openSettings()}
+              />
+              <PermRow
+                label="Device Owner (silent hide / DNS lock)"
+                granted={Boolean(perms?.deviceOwner)}
+                onGrant={() =>
+                  Alert.alert(
+                    'Device Owner',
+                    `Factory-reset the phone, then run:\n\n${
+                      perms?.deviceOwnerAdb ||
+                      'adb shell dpm set-device-owner com.pos.mobile/.PhoneLockReceiver'
+                    }\n\nWithout Device Owner, Play bans still prompt uninstall and Chrome inspect remains the adult fallback.`
+                  )
+                }
+              />
               <Text style={styles.meta}>
                 NFC hardware: {perms?.nfc ? 'available' : 'none'}. Camera for QR:{' '}
                 {perms?.camera ? 'granted' : 'needed when scanning'}. Greyscale needs secure-settings
-                (usually unavailable — app reports what’s missing).
+                (usually unavailable — app reports what’s missing). Device Owner ADB:{' '}
+                {perms?.deviceOwnerAdb ||
+                  'adb shell dpm set-device-owner com.pos.mobile/.PhoneLockReceiver'}
               </Text>
             </>
           )}
@@ -354,7 +399,8 @@ export default function PhoneLockScreen() {
           <Text style={styles.section}>Install + Chrome guard</Text>
           <Text style={styles.body}>
             These stay on even when Phone Lock is off. Lists live on the API so packages and
-            domains can change without a new APK. Accessibility must stay enabled.
+            domains can change without a new APK. Private DNS is the adult filter; Chrome URL
+            inspect is the fallback. Accessibility must stay enabled.
           </Text>
           <ToggleRow
             label="Block banned Play installs"
@@ -384,6 +430,56 @@ export default function PhoneLockScreen() {
             value={adultBlock?.enabled ?? true}
             onChange={(v) => {
               void updateAdultBlock({ enabled: v }).then(setAdultBlock);
+            }}
+          />
+          <ToggleRow
+            label="Private DNS adult filter"
+            meta={privateDns?.hostname || 'family-filter-dns.cleanbrowsing.org'}
+            value={privateDns?.enabled ?? true}
+            onChange={(v) => {
+              void updatePrivateDns({ enabled: v }).then((next) => {
+                setPrivateDns(next);
+                if (hasPhoneLockNative()) void syncPhoneLockFromApi();
+              });
+            }}
+          />
+          <View style={styles.row}>
+            <TextInput
+              style={[styles.input, { flex: 1 }]}
+              value={dnsHostname}
+              onChangeText={setDnsHostname}
+              autoCapitalize="none"
+              placeholder="family-filter-dns.cleanbrowsing.org"
+              placeholderTextColor={colors.textSecondary}
+            />
+            <Pressable
+              style={styles.secondaryBtn}
+              onPress={() => {
+                const host = dnsHostname.trim().toLowerCase();
+                if (!host) return;
+                const provider = host.includes('nextdns')
+                  ? 'nextdns'
+                  : host.includes('controld')
+                    ? 'controld'
+                    : host.includes('cleanbrowsing')
+                      ? 'cleanbrowsing'
+                      : 'custom';
+                void updatePrivateDns({ hostname: host, provider, enabled: true }).then((next) => {
+                  setPrivateDns(next);
+                  setDnsHostname(next.hostname);
+                  if (hasPhoneLockNative()) void syncPhoneLockFromApi();
+                });
+              }}
+            >
+              <Text style={styles.secondaryBtnText}>Save DNS</Text>
+            </Pressable>
+          </View>
+          <ToggleRow
+            label="Emergency override exit"
+            meta={`Volume up+down ${Math.round((overrideExit?.chordHoldMs ?? 5000) / 1000)}s or hidden hold ${Math.round((overrideExit?.hiddenHoldMs ?? 10000) / 1000)}s. Pause ${overrideExit?.tempPauseMinutes ?? 15}m once/day after ${overrideExit?.countdownSeconds ?? 60}s. Permanent release cools ${overrideExit?.permanentCoolingHours ?? 24}h.`}
+            value={overrideExit?.enabled ?? true}
+            onChange={(v) => {
+              void updateOverrideExit({ enabled: v }).then(setOverrideExit);
             }}
           />
         </View>
@@ -744,7 +840,10 @@ export default function PhoneLockScreen() {
 
         <View style={styles.card}>
           <Text style={styles.section}>14. Daily caps (worst apps)</Text>
-          <Text style={styles.meta}>Reset at {config.dailyCapResetTime} Athens.</Text>
+          <Text style={styles.meta}>
+            Reset at {config.dailyCapResetTime} Athens. Usage reports even when hard lock is off.
+            WhatsApp stays banned — no 30-minute cap.
+          </Text>
           {(
             usage?.apps ??
             config.dailyCaps.map((c) => ({

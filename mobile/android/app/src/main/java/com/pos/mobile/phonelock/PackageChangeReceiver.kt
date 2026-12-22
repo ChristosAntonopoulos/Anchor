@@ -18,7 +18,16 @@ class PackageChangeReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        @Volatile
+        private var shared: PackageChangeReceiver? = null
+        private var refs = 0
+
+        @Synchronized
         fun register(context: Context): PackageChangeReceiver {
+            shared?.let {
+                refs += 1
+                return it
+            }
             val receiver = PackageChangeReceiver()
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -30,15 +39,21 @@ class PackageChangeReceiver : BroadcastReceiver() {
             } else {
                 context.applicationContext.registerReceiver(receiver, filter)
             }
+            shared = receiver
+            refs = 1
             return receiver
         }
 
+        @Synchronized
         fun unregister(context: Context, receiver: PackageChangeReceiver?) {
             if (receiver == null) return
+            refs = (refs - 1).coerceAtLeast(0)
+            if (refs > 0) return
             try {
-                context.applicationContext.unregisterReceiver(receiver)
+                context.applicationContext.unregisterReceiver(shared ?: receiver)
             } catch (_: Exception) {
             }
+            shared = null
         }
     }
 }

@@ -21,6 +21,7 @@ class HardcorePhoneLockService : AccessibilityService() {
     private var lastSyncAtMs = 0L
     private var lastGuardAtMs = 0L
     private var packageReceiver: PackageChangeReceiver? = null
+    private lateinit var chordDetector: OverrideChordDetector
 
     private val syncTick = object : Runnable {
         override fun run() {
@@ -29,7 +30,7 @@ class HardcorePhoneLockService : AccessibilityService() {
                 HardcoreLockApi.syncConfig(applicationContext)
                 DeviceGuardApi.sync(applicationContext)
                 BannedInstallGuard.sweepInstalled(applicationContext)
-                UsageCapMonitor.reconcileAndReport(applicationContext)
+                PhoneLockWatchdog.heartbeat(applicationContext)
                 OnTrackScheduler.ensureScheduled(applicationContext)
                 MissionAlarmScheduler.ensureScheduled(applicationContext)
                 WindDownHelper.tick(applicationContext)
@@ -45,11 +46,16 @@ class HardcorePhoneLockService : AccessibilityService() {
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
-                AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
+                AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
             notificationTimeout = 80
         }
-        HardcoreLockPrefs.setMasterArmed(applicationContext, true)
+        HardcoreLockPrefs.refreshMasterArmed(applicationContext)
+        chordDetector = OverrideChordDetector(DeviceGuardPrefs.overrideChordHoldMs(applicationContext)) {
+            OverrideActivity.present(applicationContext)
+        }
         try {
+            // Single PACKAGE_ADDED owner: share the process receiver with the FGS.
             packageReceiver = PackageChangeReceiver.register(applicationContext)
         } catch (error: Exception) {
             android.util.Log.w(TAG, "Could not register package receiver", error)
@@ -75,7 +81,9 @@ class HardcorePhoneLockService : AccessibilityService() {
         ) {
             return
         }
+        AccessibilityUsageTracker.onEvent(event)
         val pkg = event.packageName?.toString() ?: return
+        if (HardcoreLockPrefs.isOverridePaused(applicationContext)) return
         if (pkg == packageName) return
 
         val now = System.currentTimeMillis()
@@ -186,7 +194,10 @@ class HardcorePhoneLockService : AccessibilityService() {
         if (AdultSiteGuard.isBrowser(applicationContext, pkg)) {
             if (now - lastGuardAtMs < 350L) return false
             val title = event.text?.joinToString(" ").orEmpty()
-            if (AdultSiteGuard.inspect(this, applicationContext, root, title)) {
+            // Chrome URL inspect is the fallback when Private DNS is missing or mismatched.
+            if (!PhoneLockHealth.isPrivateDnsEnforcing(applicationContext)
+                && AdultSiteGuard.inspect(this, applicationContext, root, title)
+            ) {
                 lastGuardAtMs = now
                 lastBlockedPkg = pkg
                 lastBlockAtMs = now
@@ -239,6 +250,13 @@ class HardcorePhoneLockService : AccessibilityService() {
         }
     }
 
+    override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (this::chordDetector.isInitialized) {
+            chordDetector.onKey(event)
+        }
+        return super.onKeyEvent(event)
+    }
+
     override fun onInterrupt() {
         // no-op
     }
@@ -247,7 +265,7 @@ class HardcorePhoneLockService : AccessibilityService() {
         mainHandler.removeCallbacks(syncTick)
         PackageChangeReceiver.unregister(applicationContext, packageReceiver)
         packageReceiver = null
-        HardcoreLockPrefs.setMasterArmed(applicationContext, false)
+        HardcoreLockPrefs.refreshMasterArmed(applicationContext)
         return super.onUnbind(intent)
     }
 

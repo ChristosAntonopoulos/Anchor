@@ -27,6 +27,8 @@ public class PhoneLockConfigDto
     public ConsequenceDto? TodayConsequence { get; set; }
     public BannedInstallDto BannedInstall { get; set; } = new();
     public AdultBlockDto AdultBlock { get; set; } = new();
+    public PrivateDnsSettingsDto PrivateDns { get; set; } = new();
+    public OverrideExitSettingsDto OverrideExit { get; set; } = new();
 }
 
 public class AllowlistEntryDto
@@ -123,6 +125,10 @@ public class PhoneLockStatusDto
     public WindDownCapabilityDto? WindDownStatus { get; set; }
     public BannedInstallDto BannedInstall { get; set; } = new();
     public AdultBlockDto AdultBlock { get; set; } = new();
+    public PrivateDnsSettingsDto PrivateDns { get; set; } = new();
+    public OverrideExitSettingsDto OverrideExit { get; set; } = new();
+    public bool OverridePauseActive { get; set; }
+    public DateTime? OverridePauseUntilUtc { get; set; }
 }
 
 public class UpdatePhoneLockConfigRequest
@@ -145,6 +151,10 @@ public class UpdatePhoneLockConfigRequest
     public FrictionSettingsDto? Friction { get; set; }
     public HabitPriceSettingsDto? HabitPrice { get; set; }
     public WindDownSettingsDto? WindDown { get; set; }
+    public PrivateDnsSettingsDto? PrivateDns { get; set; }
+    public OverrideExitSettingsDto? OverrideExit { get; set; }
+    public BannedInstallDto? BannedInstall { get; set; }
+    public AdultBlockDto? AdultBlock { get; set; }
     /// <summary>Coordinator/API override: skip cooling-off and apply all fields now.</summary>
     public bool OverrideCoolingOff { get; set; }
     /// <summary>Physical key token when loosening while requireForLoosen is on.</summary>

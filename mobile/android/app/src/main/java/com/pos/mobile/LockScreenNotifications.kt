@@ -163,18 +163,7 @@ object LockScreenNotifications {
         if (!nm.isNotificationPolicyAccessGranted) {
             return false
         }
-        val muted = LockScreenNotificationsLogic.isMuted(nm.currentInterruptionFilter)
-        val next = LockScreenNotificationsLogic.nextInterruptionFilter(muted)
-        return try {
-            nm.setInterruptionFilter(next)
-            true
-        } catch (error: SecurityException) {
-            android.util.Log.w(TAG, "No policy access to toggle mute", error)
-            false
-        } catch (error: Exception) {
-            android.util.Log.e(TAG, "Could not toggle interruption filter", error)
-            false
-        }
+        return com.pos.mobile.phonelock.DndOwner.toggleLockFaceMute(context)
     }
 
     fun openPolicyAccessSettings(context: Context) {
