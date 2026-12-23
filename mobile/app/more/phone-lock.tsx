@@ -441,7 +441,7 @@ export default function PhoneLockScreen() {
               .filter((p) => p.enabled)
               .map((p) => p.label || p.packageName)
               .join(', ') || 'Chrome, Instagram'}
-            . Shown while Accessibility is on, even if Phone Lock is off. List lives on the API.
+            . Docks as a vertical stack on the left edge so bottom controls stay free; drag to move or switch sides. Shown while Accessibility is on, even if Phone Lock is off. List lives on the API.
           </Text>
           <ToggleRow
             label="Private DNS adult filter"
