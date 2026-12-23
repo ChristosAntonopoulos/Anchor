@@ -23,6 +23,7 @@ import type {
   AdultBlockSettings,
   PrivateDnsSettings,
   OverrideExitSettings,
+  ProblematicAppsSettings,
 } from '../types/phoneLock';
 
 const client = axios.create({
@@ -263,6 +264,7 @@ export async function fetchDeviceGuard(): Promise<{
   adultBlock: AdultBlockSettings;
   privateDns?: PrivateDnsSettings;
   overrideExit?: OverrideExitSettings;
+  problematicApps?: ProblematicAppsSettings;
 }> {
   const res = await client.get<
     ApiResponse<{
@@ -270,6 +272,7 @@ export async function fetchDeviceGuard(): Promise<{
       adultBlock: AdultBlockSettings;
       privateDns?: PrivateDnsSettings;
       overrideExit?: OverrideExitSettings;
+      problematicApps?: ProblematicAppsSettings;
     }>
   >('/phone-lock/guard');
   return unwrapResponse(res.data);

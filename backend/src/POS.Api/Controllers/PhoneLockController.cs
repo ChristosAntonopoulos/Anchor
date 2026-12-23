@@ -432,6 +432,35 @@ public class PhoneLockController : BaseController
     public async Task<IActionResult> GetGuard(CancellationToken ct)
         => Success(await _service.GetGuardAsync(GetUserId(), ct));
 
+    [HttpGet("problematic-apps")]
+    [ProducesResponseType(typeof(ApiResponse<ProblematicAppsDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetProblematicApps(CancellationToken ct)
+        => Success((await _service.GetGuardAsync(GetUserId(), ct)).ProblematicApps);
+
+    [HttpPut("problematic-apps")]
+    [ProducesResponseType(typeof(ApiResponse<ProblematicAppsDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateProblematicApps([FromBody] UpdateProblematicAppsRequest request, CancellationToken ct)
+        => Success(await _service.UpdateProblematicAppsAsync(GetUserId(), request, ct), "Problematic apps list saved");
+
+    [HttpPost("problematic-apps/packages")]
+    [ProducesResponseType(typeof(ApiResponse<ProblematicAppsDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpsertProblematicApp([FromBody] UpsertProblematicAppRequest request, CancellationToken ct)
+    {
+        try
+        {
+            return Success(await _service.UpsertProblematicAppAsync(GetUserId(), request, ct), "Problematic app saved");
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpDelete("problematic-apps/packages/{packageName}")]
+    [ProducesResponseType(typeof(ApiResponse<ProblematicAppsDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteProblematicApp(string packageName, CancellationToken ct)
+        => Success(await _service.RemoveProblematicAppAsync(GetUserId(), packageName, ct), "Problematic app removed");
+
     [HttpGet("banned-install")]
     [ProducesResponseType(typeof(ApiResponse<BannedInstallDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetBannedInstall(CancellationToken ct)

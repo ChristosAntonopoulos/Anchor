@@ -99,6 +99,35 @@ public class OverrideExitSettings
     public int PermanentCoolingHours { get; set; } = 24;
 }
 
+[BsonIgnoreExtraElements]
+public class ProblematicAppsSettings
+{
+    [BsonElement("enabled")]
+    public bool Enabled { get; set; } = true;
+
+    [BsonElement("packages")]
+    public List<ProblematicAppPackage> Packages { get; set; } = DeviceGuardDefaults.DefaultProblematicApps();
+}
+
+[BsonIgnoreExtraElements]
+public class ProblematicAppPackage
+{
+    [BsonElement("packageName")]
+    public string PackageName { get; set; } = string.Empty;
+
+    [BsonElement("label")]
+    public string Label { get; set; } = string.Empty;
+
+    [BsonElement("aliases")]
+    public List<string> Aliases { get; set; } = new();
+
+    [BsonElement("enabled")]
+    public bool Enabled { get; set; } = true;
+
+    [BsonElement("builtin")]
+    public bool Builtin { get; set; }
+}
+
 public static class DeviceGuardDefaults
 {
     /// <summary>Verified Play package for Boo Dating (not enter.boo.dating).</summary>
@@ -146,6 +175,28 @@ public static class DeviceGuardDefaults
         "com.chrome.dev",
         "com.chrome.canary",
         "com.google.android.apps.chrome"
+    };
+
+    public const string InstagramPackage = "com.instagram.android";
+
+    public static List<ProblematicAppPackage> DefaultProblematicApps() => new()
+    {
+        new()
+        {
+            PackageName = "com.android.chrome",
+            Label = "Chrome",
+            Aliases = new() { "com.chrome.beta", "com.chrome.dev", "com.chrome.canary", "com.google.android.apps.chrome" },
+            Enabled = true,
+            Builtin = true
+        },
+        new()
+        {
+            PackageName = InstagramPackage,
+            Label = "Instagram",
+            Aliases = new(),
+            Enabled = true,
+            Builtin = true
+        }
     };
 
     public static List<string> DefaultAdultKeywords() => new()

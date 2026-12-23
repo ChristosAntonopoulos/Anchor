@@ -2,6 +2,7 @@ package com.pos.mobile.phonelock
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -27,6 +28,16 @@ class HardcoreLockActivity : Activity() {
                 or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
                 or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
         )
+        inflateLockUi()
+        PosApiClient.enqueue { HardcoreLockApi.syncStatus(applicationContext) }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        inflateLockUi()
+    }
+
+    private fun inflateLockUi() {
         setContentView(R.layout.hardcore_lock_screen)
         findViewById<TextView>(R.id.lockBrand).setOnTouchListener(
             HiddenHoldListener(DeviceGuardPrefs.overrideHiddenHoldMs(this)) {
@@ -34,7 +45,6 @@ class HardcoreLockActivity : Activity() {
             }
         )
         bindUi()
-        PosApiClient.enqueue { HardcoreLockApi.syncStatus(applicationContext) }
     }
 
     override fun onResume() {

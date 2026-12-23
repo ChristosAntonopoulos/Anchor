@@ -91,6 +91,10 @@ public class PhoneLockConfig : EntityBase
     /// <summary>Emergency override chord / pause / permanent release. Cooling-off protected.</summary>
     [BsonElement("overrideExit")]
     public OverrideExitSettings? OverrideExit { get; set; }
+
+    /// <summary>Apps that show the Urge Rescue / Motivation / Random overlay. Null on legacy docs; seeded on read.</summary>
+    [BsonElement("problematicApps")]
+    public ProblematicAppsSettings? ProblematicApps { get; set; }
 }
 
 [BsonIgnoreExtraElements]

@@ -29,6 +29,12 @@ public static class DeviceGuardMapper
 
     public static OverrideExitSettings DefaultOverrideExit() => new();
 
+    public static ProblematicAppsSettings DefaultProblematicApps() => new()
+    {
+        Enabled = true,
+        Packages = DeviceGuardDefaults.DefaultProblematicApps()
+    };
+
     public static PrivateDnsSettingsDto MapPrivateDns(PrivateDnsSettings? settings)
     {
         settings ??= DefaultPrivateDns();
@@ -128,6 +134,25 @@ public static class DeviceGuardMapper
             BrowserPackages = NormalizeList(settings.BrowserPackages)
         };
     }
+
+    public static ProblematicAppsDto MapProblematic(ProblematicAppsSettings? settings)
+    {
+        settings ??= DefaultProblematicApps();
+        return new ProblematicAppsDto
+        {
+            Enabled = settings.Enabled,
+            Packages = (settings.Packages ?? new()).Select(MapProblematicPackage).ToList()
+        };
+    }
+
+    public static ProblematicAppPackageDto MapProblematicPackage(ProblematicAppPackage p) => new()
+    {
+        PackageName = p.PackageName,
+        Label = p.Label,
+        Aliases = p.Aliases ?? new(),
+        Enabled = p.Enabled,
+        Builtin = p.Builtin
+    };
 
     public static BannedInstallPackageDto MapPackage(BannedInstallPackage p) => new()
     {

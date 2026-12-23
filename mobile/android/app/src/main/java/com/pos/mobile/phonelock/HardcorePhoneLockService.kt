@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import com.pos.mobile.PosApiClient
 
 /**
@@ -83,12 +84,17 @@ class HardcorePhoneLockService : AccessibilityService() {
         }
         AccessibilityUsageTracker.onEvent(event)
         val pkg = event.packageName?.toString() ?: return
+        val root = rootInActiveWindow
+        // Overlay is independent of the Phone Lock master switch; Accessibility is enough.
+        ProblematicAppOverlay.sync(this, resolveAppPackage(pkg))
         if (HardcoreLockPrefs.isOverridePaused(applicationContext)) return
         if (pkg == packageName) return
 
         val now = System.currentTimeMillis()
-        val root = rootInActiveWindow
-        if (handleDeviceGuards(pkg, root, event, now)) return
+        if (handleDeviceGuards(pkg, root, event, now)) {
+            ProblematicAppOverlay.hide(this)
+            return
+        }
 
         // Debounce repeated events for same package
         if (pkg == lastBlockedPkg && now - lastBlockAtMs < 700L) return
@@ -107,6 +113,7 @@ class HardcorePhoneLockService : AccessibilityService() {
         ) {
             lastBlockedPkg = pkg
             lastBlockAtMs = now
+            ProblematicAppOverlay.hide(this)
             mainHandler.post { reenterRoutine(applicationContext) }
             return
         }
@@ -117,6 +124,7 @@ class HardcorePhoneLockService : AccessibilityService() {
         ) {
             lastBlockedPkg = pkg
             lastBlockAtMs = now
+            ProblematicAppOverlay.hide(this)
             PosApiClient.enqueue {
                 HardcoreLockApi.failFocus(applicationContext, pkg)
                 mainHandler.post {
@@ -135,6 +143,7 @@ class HardcorePhoneLockService : AccessibilityService() {
             lastFrictionAtMs = now
             lastBlockedPkg = pkg
             lastBlockAtMs = now
+            ProblematicAppOverlay.hide(this)
             presentFriction(pkg)
             return
         }
@@ -143,7 +152,21 @@ class HardcorePhoneLockService : AccessibilityService() {
 
         lastBlockedPkg = pkg
         lastBlockAtMs = now
+        ProblematicAppOverlay.hide(this)
         HardcoreLockEngine.presentLockScreen(applicationContext, pkg)
+    }
+
+    private fun resolveAppPackage(eventPkg: String): String {
+        try {
+            val appWindows = windows.orEmpty().filter {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+            }
+            val active = appWindows.firstOrNull { it.isActive } ?: appWindows.maxByOrNull { it.layer }
+            val fromWindow = active?.root?.packageName?.toString()
+            if (!fromWindow.isNullOrBlank()) return fromWindow
+        } catch (_: Exception) {
+        }
+        return eventPkg
     }
 
     private fun handleDeviceGuards(
@@ -265,6 +288,7 @@ class HardcorePhoneLockService : AccessibilityService() {
         mainHandler.removeCallbacks(syncTick)
         PackageChangeReceiver.unregister(applicationContext, packageReceiver)
         packageReceiver = null
+        ProblematicAppOverlay.hide(this)
         HardcoreLockPrefs.refreshMasterArmed(applicationContext)
         return super.onUnbind(intent)
     }
@@ -273,6 +297,7 @@ class HardcorePhoneLockService : AccessibilityService() {
         mainHandler.removeCallbacks(syncTick)
         PackageChangeReceiver.unregister(applicationContext, packageReceiver)
         packageReceiver = null
+        ProblematicAppOverlay.hide(this)
         super.onDestroy()
     }
 

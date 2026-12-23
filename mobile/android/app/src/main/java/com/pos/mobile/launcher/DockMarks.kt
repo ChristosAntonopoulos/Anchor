@@ -9,7 +9,7 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import kotlin.math.min
 
-enum class DockMark { PHONE, WALLET, CHAT, GROK, CURSOR, SPOTIFY }
+enum class DockMark { PHONE, WALLET, CHAT, GROK, CURSOR, SPOTIFY, RESCUE, MOTIVATION, RANDOM }
 
 object DockMarks {
     fun drawable(kind: DockMark, color: Int, strokePx: Float): Drawable {
@@ -100,6 +100,45 @@ private fun trace(kind: DockMark, path: Path) {
             path.addArc(RectF(7.2f, 9.1f, 15.4f, 15.1f), -62f, 124f)
             path.addArc(RectF(5.1f, 6.4f, 18.2f, 17.8f), -62f, 124f)
             path.addArc(RectF(3.2f, 3.8f, 20.8f, 20.4f), -62f, 124f)
+        }
+        DockMark.RESCUE -> {
+            path.moveTo(12f, 20.4f)
+            path.cubicTo(12f, 20.4f, 4.6f, 15.8f, 3.6f, 11.4f)
+            path.cubicTo(2.8f, 8.2f, 4.6f, 5.4f, 7.4f, 5.2f)
+            path.cubicTo(9.2f, 5.1f, 10.8f, 6.2f, 12f, 8.1f)
+            path.cubicTo(13.2f, 6.2f, 14.8f, 5.1f, 16.6f, 5.2f)
+            path.cubicTo(19.4f, 5.4f, 21.2f, 8.2f, 20.4f, 11.4f)
+            path.cubicTo(19.4f, 15.8f, 12f, 20.4f, 12f, 20.4f)
+        }
+        DockMark.MOTIVATION -> {
+            path.moveTo(12f, 3.4f)
+            path.lineTo(13.8f, 9.1f)
+            path.lineTo(19.8f, 9.1f)
+            path.lineTo(15f, 12.6f)
+            path.lineTo(16.8f, 18.4f)
+            path.lineTo(12f, 14.9f)
+            path.lineTo(7.2f, 18.4f)
+            path.lineTo(9f, 12.6f)
+            path.lineTo(4.2f, 9.1f)
+            path.lineTo(10.2f, 9.1f)
+            path.close()
+        }
+        DockMark.RANDOM -> {
+            path.moveTo(4f, 7.2f)
+            path.lineTo(8.2f, 7.2f)
+            path.lineTo(14.2f, 16.8f)
+            path.lineTo(20f, 16.8f)
+            path.moveTo(16.6f, 14.4f)
+            path.lineTo(20f, 16.8f)
+            path.lineTo(16.6f, 19.2f)
+            path.moveTo(4f, 16.8f)
+            path.lineTo(8.2f, 16.8f)
+            path.lineTo(11.2f, 12.2f)
+            path.moveTo(16.6f, 4.8f)
+            path.lineTo(20f, 7.2f)
+            path.lineTo(16.6f, 9.6f)
+            path.moveTo(14.2f, 7.2f)
+            path.lineTo(20f, 7.2f)
         }
     }
 }

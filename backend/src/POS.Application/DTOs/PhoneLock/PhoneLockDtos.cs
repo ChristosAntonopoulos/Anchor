@@ -29,6 +29,7 @@ public class PhoneLockConfigDto
     public AdultBlockDto AdultBlock { get; set; } = new();
     public PrivateDnsSettingsDto PrivateDns { get; set; } = new();
     public OverrideExitSettingsDto OverrideExit { get; set; } = new();
+    public ProblematicAppsDto ProblematicApps { get; set; } = new();
 }
 
 public class AllowlistEntryDto
@@ -127,6 +128,7 @@ public class PhoneLockStatusDto
     public AdultBlockDto AdultBlock { get; set; } = new();
     public PrivateDnsSettingsDto PrivateDns { get; set; } = new();
     public OverrideExitSettingsDto OverrideExit { get; set; } = new();
+    public ProblematicAppsDto ProblematicApps { get; set; } = new();
     public bool OverridePauseActive { get; set; }
     public DateTime? OverridePauseUntilUtc { get; set; }
 }

@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -43,6 +44,7 @@ import kotlin.math.abs
 class LockScreenActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
     private lateinit var dateView: TextView
+    private lateinit var clockView: TextClock
     private lateinit var cueEyebrow: TextView
     private lateinit var cueTitle: TextView
     private lateinit var cueDetail: TextView
@@ -99,7 +101,7 @@ class LockScreenActivity : AppCompatActivity() {
         dateView = LauncherPalette.text(root, 11f, LauncherPalette.faint, true).apply {
             letterSpacing = 0.2f
         }
-        val clock = TextClock(this).apply {
+        clockView = TextClock(this).apply {
             format12Hour = "h · mm"
             format24Hour = "HH · mm"
             setTextColor(LauncherPalette.text)
@@ -133,7 +135,7 @@ class LockScreenActivity : AppCompatActivity() {
         }
 
         root.addView(dateView)
-        root.addView(clock, LinearLayout.LayoutParams(
+        root.addView(clockView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
         ).apply { topMargin = LauncherPalette.dp(root, 8) })
@@ -169,6 +171,7 @@ class LockScreenActivity : AppCompatActivity() {
 
         bindCopy()
         bindGrokCell()
+        applyOrientationLayout()
         // While arming on SCREEN_OFF, skip observers — onResume starts them when interactive.
         if (!isScreenOffLikely()) {
             startCallObserve()
@@ -186,6 +189,29 @@ class LockScreenActivity : AppCompatActivity() {
         setIntent(intent)
         overridePendingTransition(0, 0)
         bindCopy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyOrientationLayout()
+    }
+
+    private fun applyOrientationLayout() {
+        if (!::root.isInitialized || !::clockView.isInitialized) return
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        root.setPadding(
+            LauncherPalette.dp(root, if (landscape) 20 else 28),
+            LauncherPalette.dp(root, if (landscape) 16 else 72),
+            LauncherPalette.dp(root, if (landscape) 20 else 28),
+            LauncherPalette.dp(root, if (landscape) 16 else 40),
+        )
+        clockView.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (landscape) 36f else 56f)
+        if (::actionsRow.isInitialized) {
+            val min = LauncherPalette.dp(root, if (landscape) 56 else 48)
+            for (i in 0 until actionsRow.childCount) {
+                actionsRow.getChildAt(i).minimumHeight = min
+            }
+        }
     }
 
     override fun onResume() {
@@ -283,9 +309,9 @@ class LockScreenActivity : AppCompatActivity() {
             contentDescription = "Open Urge Rescue"
             setOnClickListener { openUrgeRescueFromLock() }
         }
-        urgeCol.addView(LauncherPalette.mark(host, DockMark.CHAT, 28, LauncherPalette.accent))
+        urgeCol.addView(LauncherPalette.mark(host, DockMark.RESCUE, 28, LauncherPalette.rescue))
         urgeCol.addView(
-            LauncherPalette.text(host, 11f, LauncherPalette.muted).apply {
+            LauncherPalette.text(host, 11f, LauncherPalette.rescue, true).apply {
                 text = "Rescue"
                 gravity = Gravity.CENTER
                 maxLines = 1
@@ -305,7 +331,7 @@ class LockScreenActivity : AppCompatActivity() {
             contentDescription = "Open Motivation"
             setOnClickListener { openMotivationFromLock() }
         }
-        motivationCol.addView(LauncherPalette.mark(host, DockMark.CHAT, 28, LauncherPalette.accent))
+        motivationCol.addView(LauncherPalette.mark(host, DockMark.MOTIVATION, 28, LauncherPalette.accent))
         motivationCol.addView(
             LauncherPalette.text(host, 11f, LauncherPalette.muted).apply {
                 text = "Motivation"
@@ -327,7 +353,7 @@ class LockScreenActivity : AppCompatActivity() {
             contentDescription = "Open random Motivation clip"
             setOnClickListener { openMotivationRandomFromLock() }
         }
-        randomCol.addView(LauncherPalette.mark(host, DockMark.CHAT, 28, LauncherPalette.accent))
+        randomCol.addView(LauncherPalette.mark(host, DockMark.RANDOM, 28, LauncherPalette.accent))
         randomCol.addView(
             LauncherPalette.text(host, 11f, LauncherPalette.muted).apply {
                 text = "Random"
