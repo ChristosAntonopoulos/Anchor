@@ -2,11 +2,11 @@ package com.pos.mobile.phonelock
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.accessibilityservice.AccessibilityWindowInfo
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import com.pos.mobile.PosApiClient
 
 /**
