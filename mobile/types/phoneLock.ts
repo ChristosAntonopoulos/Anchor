@@ -238,6 +238,7 @@ export type PhoneLockConfig = {
   adultBlock?: AdultBlockSettings;
   privateDns?: PrivateDnsSettings;
   overrideExit?: OverrideExitSettings;
+  problematicApps?: ProblematicAppsSettings;
 };
 
 export type BannedInstallPackage = {
@@ -260,6 +261,19 @@ export type AdultBlockSettings = {
   domains: string[];
   keywords: string[];
   browserPackages: string[];
+};
+
+export type ProblematicAppPackage = {
+  packageName: string;
+  label: string;
+  aliases?: string[];
+  enabled: boolean;
+  builtin: boolean;
+};
+
+export type ProblematicAppsSettings = {
+  enabled: boolean;
+  packages: ProblematicAppPackage[];
 };
 
 export type PrivateDnsSettings = {

@@ -29,6 +29,7 @@ import type {
   AdultBlockSettings,
   PrivateDnsSettings,
   OverrideExitSettings,
+  ProblematicAppsSettings,
 } from '../../types/phoneLock';
 import {
   cancelPendingChange,
@@ -149,6 +150,7 @@ export default function PhoneLockScreen() {
   const [frictionPkg, setFrictionPkg] = useState('');
   const [bannedInstall, setBannedInstall] = useState<BannedInstallSettings | null>(null);
   const [adultBlock, setAdultBlock] = useState<AdultBlockSettings | null>(null);
+  const [problematicApps, setProblematicApps] = useState<ProblematicAppsSettings | null>(null);
   const [privateDns, setPrivateDns] = useState<PrivateDnsSettings | null>(null);
   const [overrideExit, setOverrideExit] = useState<OverrideExitSettings | null>(null);
   const [dnsHostname, setDnsHostname] = useState('family-filter-dns.cleanbrowsing.org');
@@ -175,6 +177,7 @@ export default function PhoneLockScreen() {
       setPass(ep);
       setBannedInstall(guard?.bannedInstall ?? c.bannedInstall ?? null);
       setAdultBlock(guard?.adultBlock ?? c.adultBlock ?? null);
+      setProblematicApps(guard?.problematicApps ?? c.problematicApps ?? null);
       const dns = guard?.privateDns ?? c.privateDns ?? s.privateDns ?? null;
       setPrivateDns(dns);
       if (dns?.hostname) setDnsHostname(dns.hostname);
@@ -432,6 +435,14 @@ export default function PhoneLockScreen() {
               void updateAdultBlock({ enabled: v }).then(setAdultBlock);
             }}
           />
+          <Text style={styles.body}>
+            In-app Rescue / Motivation / Random overlay:{' '}
+            {(problematicApps?.packages ?? [])
+              .filter((p) => p.enabled)
+              .map((p) => p.label || p.packageName)
+              .join(', ') || 'Chrome, Instagram'}
+            . Shown while Accessibility is on, even if Phone Lock is off. List lives on the API.
+          </Text>
           <ToggleRow
             label="Private DNS adult filter"
             meta={privateDns?.hostname || 'family-filter-dns.cleanbrowsing.org'}

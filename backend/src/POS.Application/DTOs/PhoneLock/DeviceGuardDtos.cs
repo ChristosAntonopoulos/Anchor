@@ -6,6 +6,36 @@ public class DeviceGuardDto
     public AdultBlockDto AdultBlock { get; set; } = new();
     public PrivateDnsSettingsDto PrivateDns { get; set; } = new();
     public OverrideExitSettingsDto OverrideExit { get; set; } = new();
+    public ProblematicAppsDto ProblematicApps { get; set; } = new();
+}
+
+public class ProblematicAppsDto
+{
+    public bool Enabled { get; set; } = true;
+    public List<ProblematicAppPackageDto> Packages { get; set; } = new();
+}
+
+public class ProblematicAppPackageDto
+{
+    public string PackageName { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public List<string> Aliases { get; set; } = new();
+    public bool Enabled { get; set; } = true;
+    public bool Builtin { get; set; }
+}
+
+public class UpdateProblematicAppsRequest
+{
+    public bool? Enabled { get; set; }
+    public List<ProblematicAppPackageDto>? Packages { get; set; }
+}
+
+public class UpsertProblematicAppRequest
+{
+    public string PackageName { get; set; } = string.Empty;
+    public string? Label { get; set; }
+    public List<string>? Aliases { get; set; }
+    public bool? Enabled { get; set; }
 }
 
 public class PrivateDnsSettingsDto

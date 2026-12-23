@@ -164,6 +164,7 @@ public class PhoneLockService
             AdultBlock = DeviceGuardMapper.MapAdult(config.AdultBlock),
             PrivateDns = DeviceGuardMapper.MapPrivateDns(config.PrivateDns),
             OverrideExit = DeviceGuardMapper.MapOverrideExit(config.OverrideExit),
+            ProblematicApps = DeviceGuardMapper.MapProblematic(config.ProblematicApps),
             OverridePauseActive = await IsOverridePauseActiveAsync(userId, ct),
             OverridePauseUntilUtc = await GetOverridePauseUntilAsync(userId, ct)
         };
@@ -724,6 +725,7 @@ public class PhoneLockService
             AdultBlock = DeviceGuardMapper.DefaultAdultBlock(),
             PrivateDns = DeviceGuardMapper.DefaultPrivateDns(),
             OverrideExit = DeviceGuardMapper.DefaultOverrideExit(),
+            ProblematicApps = DeviceGuardMapper.DefaultProblematicApps(),
             Timezone = "Europe/Athens"
         };
         await _context.PhoneLockConfigs.InsertOneAsync(created, cancellationToken: ct);
@@ -982,6 +984,16 @@ public class PhoneLockService
             }
         }
 
+        if (config.ProblematicApps == null)
+        {
+            config.ProblematicApps = DeviceGuardMapper.DefaultProblematicApps();
+            changed = true;
+        }
+        else
+        {
+            config.ProblematicApps.Packages ??= new();
+        }
+
         return changed;
     }
 
@@ -1089,7 +1101,8 @@ public class PhoneLockService
             BannedInstall = DeviceGuardMapper.MapBanned(config.BannedInstall),
             AdultBlock = DeviceGuardMapper.MapAdult(config.AdultBlock),
             PrivateDns = DeviceGuardMapper.MapPrivateDns(config.PrivateDns),
-            OverrideExit = DeviceGuardMapper.MapOverrideExit(config.OverrideExit)
+            OverrideExit = DeviceGuardMapper.MapOverrideExit(config.OverrideExit),
+            ProblematicApps = DeviceGuardMapper.MapProblematic(config.ProblematicApps)
         };
     }
 
@@ -1175,8 +1188,84 @@ public class PhoneLockService
             BannedInstall = DeviceGuardMapper.MapBanned(config.BannedInstall),
             AdultBlock = DeviceGuardMapper.MapAdult(config.AdultBlock),
             PrivateDns = DeviceGuardMapper.MapPrivateDns(config.PrivateDns),
-            OverrideExit = DeviceGuardMapper.MapOverrideExit(config.OverrideExit)
+            OverrideExit = DeviceGuardMapper.MapOverrideExit(config.OverrideExit),
+            ProblematicApps = DeviceGuardMapper.MapProblematic(config.ProblematicApps)
         };
+    }
+
+    public async Task<ProblematicAppsDto> UpdateProblematicAppsAsync(
+        string userId,
+        UpdateProblematicAppsRequest request,
+        CancellationToken ct = default)
+    {
+        var config = await EnsureConfigAsync(userId, ct);
+        config.ProblematicApps ??= DeviceGuardMapper.DefaultProblematicApps();
+        if (request.Enabled.HasValue) config.ProblematicApps.Enabled = request.Enabled.Value;
+        if (request.Packages != null)
+        {
+            config.ProblematicApps.Packages = request.Packages
+                .Select(ToProblematicPackage)
+                .Where(p => !string.IsNullOrWhiteSpace(p.PackageName))
+                .GroupBy(p => p.PackageName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .ToList();
+        }
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapProblematic(config.ProblematicApps);
+    }
+
+    public async Task<ProblematicAppsDto> UpsertProblematicAppAsync(
+        string userId,
+        UpsertProblematicAppRequest request,
+        CancellationToken ct = default)
+    {
+        var pkg = DeviceGuardMapper.NormalizePackage(request.PackageName);
+        if (string.IsNullOrWhiteSpace(pkg))
+            throw new ArgumentException("packageName is required");
+
+        var config = await EnsureConfigAsync(userId, ct);
+        config.ProblematicApps ??= DeviceGuardMapper.DefaultProblematicApps();
+        config.ProblematicApps.Packages ??= new();
+        var existing = config.ProblematicApps.Packages.FirstOrDefault(p =>
+            string.Equals(p.PackageName, pkg, StringComparison.OrdinalIgnoreCase));
+        if (existing == null)
+        {
+            config.ProblematicApps.Packages.Add(new ProblematicAppPackage
+            {
+                PackageName = pkg,
+                Label = string.IsNullOrWhiteSpace(request.Label) ? pkg : request.Label.Trim(),
+                Aliases = DeviceGuardMapper.NormalizeList(request.Aliases),
+                Enabled = request.Enabled ?? true,
+                Builtin = false
+            });
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(request.Label)) existing.Label = request.Label.Trim();
+            if (request.Aliases != null) existing.Aliases = DeviceGuardMapper.NormalizeList(request.Aliases);
+            if (request.Enabled.HasValue) existing.Enabled = request.Enabled.Value;
+        }
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapProblematic(config.ProblematicApps);
+    }
+
+    public async Task<ProblematicAppsDto> RemoveProblematicAppAsync(
+        string userId,
+        string packageName,
+        CancellationToken ct = default)
+    {
+        var pkg = DeviceGuardMapper.NormalizePackage(packageName);
+        var config = await EnsureConfigAsync(userId, ct);
+        config.ProblematicApps ??= DeviceGuardMapper.DefaultProblematicApps();
+        config.ProblematicApps.Packages = (config.ProblematicApps.Packages ?? new())
+            .Where(p => !string.Equals(p.PackageName, pkg, StringComparison.OrdinalIgnoreCase)
+                        && !(p.Aliases ?? new()).Any(a => string.Equals(a, pkg, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        config.UpdatedAt = DateTime.UtcNow;
+        await _context.PhoneLockConfigs.ReplaceOneAsync(c => c.Id == config.Id, config, cancellationToken: ct);
+        return DeviceGuardMapper.MapProblematic(config.ProblematicApps);
     }
 
     public async Task<BannedInstallDto> UpdateBannedInstallAsync(
@@ -1653,6 +1742,15 @@ public class PhoneLockService
         Label = string.IsNullOrWhiteSpace(dto.Label) ? dto.PackageName.Trim() : dto.Label.Trim(),
         Aliases = DeviceGuardMapper.NormalizeList(dto.Aliases),
         PlaySearchTerms = (dto.PlaySearchTerms ?? new()).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).ToList(),
+        Enabled = dto.Enabled,
+        Builtin = dto.Builtin
+    };
+
+    private static ProblematicAppPackage ToProblematicPackage(ProblematicAppPackageDto dto) => new()
+    {
+        PackageName = DeviceGuardMapper.NormalizePackage(dto.PackageName),
+        Label = string.IsNullOrWhiteSpace(dto.Label) ? dto.PackageName.Trim() : dto.Label.Trim(),
+        Aliases = DeviceGuardMapper.NormalizeList(dto.Aliases),
         Enabled = dto.Enabled,
         Builtin = dto.Builtin
     };

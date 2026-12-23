@@ -20,6 +20,7 @@ object LauncherPalette {
     val onAccent = Color.parseColor("#152B23")
     val hairline = Color.parseColor("#2E3D37")
     val danger = Color.parseColor("#ECA7A1")
+    val rescue = Color.parseColor("#E53935")
 
     fun card(): GradientDrawable = GradientDrawable().apply {
         setColor(surface)

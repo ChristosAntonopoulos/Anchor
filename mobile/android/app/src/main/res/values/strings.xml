@@ -106,7 +106,7 @@
   <string name="night_notification_title">Night Mode</string>
   <string name="night_notification_body">Dim the lights. Let\'s close out the day.</string>
 
-  <string name="hardcore_lock_accessibility_desc">Anchor Phone Lock watches which app is open so calls-only mode can bring you back to Anchor when a blocked app opens. It also blocks banned Play installs, removes banned apps, and blocks adult sites in Chrome by reading the address bar, page title, and search text. It does not read passwords or message text.</string>
+  <string name="hardcore_lock_accessibility_desc">Anchor Phone Lock watches which app is open so calls-only mode can bring you back to Anchor when a blocked app opens. It also blocks banned Play installs, removes banned apps, blocks adult sites in Chrome by reading the address bar, page title, and search text, and can show Urge Rescue, Motivation, and Random over listed apps such as Chrome and Instagram. It does not read passwords or message text.</string>
   <string name="hardcore_lock_title">Phone locked</string>
   <string name="hardcore_lock_open_phone">Open Phone</string>
   <string name="hardcore_lock_open_urge_rescue">Urge Rescue</string>

@@ -13,6 +13,7 @@ object DeviceGuardPrefs {
     private const val KEY_PENDING_UNTIL = "pendingUninstallUntilMs"
     private const val KEY_DNS_JSON = "privateDnsJson"
     private const val KEY_OVERRIDE_JSON = "overrideExitJson"
+    private const val KEY_PROBLEMATIC_JSON = "problematicAppsJson"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
@@ -26,11 +27,12 @@ object DeviceGuardPrefs {
             .putBoolean(KEY_SYNCED, true)
         data.optJSONObject("privateDns")?.let { editor.putString(KEY_DNS_JSON, it.toString()) }
         data.optJSONObject("overrideExit")?.let { editor.putString(KEY_OVERRIDE_JSON, it.toString()) }
+        data.optJSONObject("problematicApps")?.let { editor.putString(KEY_PROBLEMATIC_JSON, it.toString()) }
         editor.apply()
     }
 
     fun applyFromStatusOrConfig(context: Context, data: JSONObject) {
-        if (data.has("bannedInstall") || data.has("adultBlock") || data.has("privateDns") || data.has("overrideExit")) {
+        if (data.has("bannedInstall") || data.has("adultBlock") || data.has("privateDns") || data.has("overrideExit") || data.has("problematicApps")) {
             applyGuard(context, data)
         }
         if (data.has("overridePauseUntilUtc") || data.has("overridePauseActive")) {
@@ -87,6 +89,37 @@ object DeviceGuardPrefs {
         return if (synced.isEmpty()) AdultBlocklistFallback.KEYWORDS else synced
     }
 
+    fun problematicEnabled(context: Context): Boolean =
+        problematicJson(context).optBoolean("enabled", true)
+
+    fun problematicRules(context: Context): List<ProblematicAppRule> {
+        if (!prefs(context).contains(KEY_PROBLEMATIC_JSON)) {
+            return ProblematicAppMatcher.DEFAULT_RULES
+        }
+        val json = problematicJson(context)
+        val arr = json.optJSONArray("packages") ?: return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val pkg = obj.optString("packageName").trim()
+                if (pkg.isBlank()) continue
+                add(
+                    ProblematicAppRule(
+                        packageName = pkg,
+                        label = obj.optString("label", pkg),
+                        aliases = jsonStrings(obj.optJSONArray("aliases")),
+                        enabled = obj.optBoolean("enabled", true),
+                    )
+                )
+            }
+        }
+    }
+
+    fun isProblematicApp(context: Context, packageName: String?): Boolean {
+        if (!problematicEnabled(context)) return false
+        return ProblematicAppMatcher.isProblematic(packageName, problematicRules(context))
+    }
+
     fun browserPackages(context: Context): Set<String> {
         val synced = jsonStrings(adultJson(context).optJSONArray("browserPackages"))
         return if (synced.isEmpty()) AdultBlocklistFallback.BROWSER_PACKAGES
@@ -136,6 +169,7 @@ object DeviceGuardPrefs {
     private fun adultJson(context: Context): JSONObject = read(context, KEY_ADULT_JSON)
     private fun dnsJson(context: Context): JSONObject = read(context, KEY_DNS_JSON)
     private fun overrideJson(context: Context): JSONObject = read(context, KEY_OVERRIDE_JSON)
+    private fun problematicJson(context: Context): JSONObject = read(context, KEY_PROBLEMATIC_JSON)
 
     private fun read(context: Context, key: String): JSONObject {
         val raw = prefs(context).getString(key, "{}") ?: "{}"
