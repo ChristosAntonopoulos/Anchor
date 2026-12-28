@@ -9,6 +9,7 @@ COPY src/POS.Application/POS.Application.csproj src/POS.Application/
 COPY src/POS.Core/POS.Core.csproj src/POS.Core/
 COPY src/POS.Infrastructure/POS.Infrastructure.csproj src/POS.Infrastructure/
 COPY src/POS.Shared/POS.Shared.csproj src/POS.Shared/
+COPY src/POS.Application.Tests/POS.Application.Tests.csproj src/POS.Application.Tests/
 
 # Restore dependencies
 RUN dotnet restore POS.sln
