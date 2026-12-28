@@ -39,6 +39,7 @@ class POSForegroundService : Service() {
         com.pos.mobile.PosApiClient.enqueue {
             com.pos.mobile.phonelock.DeviceGuardApi.sync(applicationContext)
             com.pos.mobile.phonelock.BannedInstallGuard.sweepInstalled(applicationContext)
+            com.pos.mobile.launcher.LockScreenQuoteApi.sync(applicationContext, force = false)
         }
         if (!UnlockReasonOverlay.isShowing) {
             PhoneUnlockStore.interruptStalePending(applicationContext)

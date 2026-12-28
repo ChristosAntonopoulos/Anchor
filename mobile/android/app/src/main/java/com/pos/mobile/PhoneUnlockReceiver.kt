@@ -11,6 +11,8 @@ class PhoneUnlockReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         when (intent?.action) {
             Intent.ACTION_SCREEN_OFF -> {
+                // Rotate the lock quote before the face is shown on the next wake.
+                com.pos.mobile.launcher.LockScreenQuoteStore.advanceOnLock(context)
                 // Pre-arm so the next wake already has Anchor over the keyguard
                 // (avoids system lock → app-icon → Anchor flash).
                 LockScreenHost.arm(context)
