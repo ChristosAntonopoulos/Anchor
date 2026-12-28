@@ -10,6 +10,8 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -29,6 +31,9 @@ import com.pos.mobile.launcher.InstalledApps
 import com.pos.mobile.launcher.LauncherPalette
 import com.pos.mobile.launcher.LockScreenCallLogic
 import com.pos.mobile.launcher.LockScreenContent
+import com.pos.mobile.launcher.LockScreenQuoteApi
+import com.pos.mobile.launcher.LockScreenQuoteLogic
+import com.pos.mobile.launcher.LockScreenQuoteStore
 import com.pos.mobile.launcher.NextActionResolver
 import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
@@ -49,6 +54,12 @@ class LockScreenActivity : AppCompatActivity() {
     private lateinit var cueTitle: TextView
     private lateinit var cueDetail: TextView
     private lateinit var statusLine: TextView
+    private lateinit var quoteBlock: LinearLayout
+    private lateinit var quoteView: TextView
+    private lateinit var quoteAuthorView: TextView
+    private val timeoutHandler = Handler(Looper.getMainLooper())
+    private val inactivityTimeout = Runnable { onInactivityTimeout() }
+    private var dimmedForIdle = false
     private lateinit var mediaPanel: LinearLayout
     private lateinit var mediaLine: TextView
     private lateinit var mediaPlay: TextView
@@ -126,6 +137,7 @@ class LockScreenActivity : AppCompatActivity() {
             setPadding(0, LauncherPalette.dp(root, 18), 0, 0)
             letterSpacing = 0.02f
         }
+        quoteBlock = buildQuoteBlock(root)
         mediaPanel = buildMediaPanel(root)
         callPanel = buildCallPanel(root)
         actionsRow = buildActionsRow(root)
@@ -141,8 +153,12 @@ class LockScreenActivity : AppCompatActivity() {
         ).apply { topMargin = LauncherPalette.dp(root, 8) })
         root.addView(rule, LinearLayout.LayoutParams(LauncherPalette.dp(root, 40), 1).apply {
             topMargin = LauncherPalette.dp(root, 22)
-            bottomMargin = LauncherPalette.dp(root, 28)
+            bottomMargin = LauncherPalette.dp(root, 20)
         })
+        root.addView(quoteBlock, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { bottomMargin = LauncherPalette.dp(root, 18) })
         root.addView(cueEyebrow)
         root.addView(cueTitle, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -170,8 +186,10 @@ class LockScreenActivity : AppCompatActivity() {
         root.setOnClickListener { requestUnlock() }
 
         bindCopy()
+        bindQuote()
         bindGrokCell()
         applyOrientationLayout()
+        LockScreenQuoteApi.enqueueSync(this)
         // While arming on SCREEN_OFF, skip observers — onResume starts them when interactive.
         if (!isScreenOffLikely()) {
             startCallObserve()
@@ -189,6 +207,7 @@ class LockScreenActivity : AppCompatActivity() {
         setIntent(intent)
         overridePendingTransition(0, 0)
         bindCopy()
+        bindQuote()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -206,6 +225,14 @@ class LockScreenActivity : AppCompatActivity() {
             LauncherPalette.dp(root, if (landscape) 16 else 40),
         )
         clockView.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (landscape) 36f else 56f)
+        if (::quoteView.isInitialized) {
+            quoteView.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (landscape) 14f else 17f)
+            quoteView.maxLines = if (landscape) 2 else 4
+            quoteAuthorView.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (landscape) 11f else 13f)
+        }
+        if (::cueTitle.isInitialized) {
+            cueTitle.maxLines = if (landscape) 1 else 3
+        }
         if (::actionsRow.isInitialized) {
             val min = LauncherPalette.dp(root, if (landscape) 56 else 48)
             for (i in 0 until actionsRow.childCount) {
@@ -222,12 +249,15 @@ class LockScreenActivity : AppCompatActivity() {
         @Suppress("DEPRECATION")
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         bindCopy()
+        bindQuote()
         bindGrokCell()
+        restoreBrightness()
         // Observers only while the face is interactive; paused in onStop for Doze.
         if (!isScreenOffLikely()) {
             startCallObserve()
             startMediaObserve()
             startNotifObserve()
+            scheduleInactivityTimeout()
         }
         if (!isKeyguardLocked() && !isScreenOffLikely()) {
             finish()
@@ -246,6 +276,7 @@ class LockScreenActivity : AppCompatActivity() {
         // Swipe-up on the stock keyguard peeks the old lock UI under us — eat those climbs.
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                resetInactivityTimer()
                 edgeTrack = true
                 edgeConsumed = false
                 edgeStartX = event.x
@@ -275,6 +306,8 @@ class LockScreenActivity : AppCompatActivity() {
         stopCallObserve()
         stopMediaObserve()
         stopNotifObserve()
+        clearInactivityTimeout()
+        restoreBrightness()
         @Suppress("DEPRECATION")
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onStop()
@@ -284,6 +317,7 @@ class LockScreenActivity : AppCompatActivity() {
         stopCallObserve()
         stopMediaObserve()
         stopNotifObserve()
+        clearInactivityTimeout()
         super.finish()
         overridePendingTransition(0, 0)
     }
@@ -292,10 +326,105 @@ class LockScreenActivity : AppCompatActivity() {
         stopCallObserve()
         stopMediaObserve()
         stopNotifObserve()
+        clearInactivityTimeout()
         if (showing?.get() === this) {
             showing = null
         }
         super.onDestroy()
+    }
+
+    private fun buildQuoteBlock(host: View): LinearLayout {
+        quoteView = TextView(this).apply {
+            setTextColor(LauncherPalette.text)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            typeface = Typeface.create("serif", Typeface.ITALIC)
+            setLineSpacing(0f, 1.22f)
+            includeFontPadding = false
+            maxLines = 4
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        quoteAuthorView = TextView(this).apply {
+            setTextColor(LauncherPalette.muted)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.create("serif", Typeface.ITALIC)
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, LauncherPalette.dp(host, 8), 0, 0)
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(quoteView, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+            addView(quoteAuthorView, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+        }
+    }
+
+    private fun bindQuote() {
+        if (!::quoteView.isInitialized) return
+        val quote = LockScreenQuoteStore.current(this)
+        quoteView.text = LockScreenQuoteLogic.formatQuote(quote.text)
+        quoteAuthorView.text = LockScreenQuoteLogic.formatAuthor(quote.author)
+        quoteView.contentDescription = "${quote.text} ${quote.author}"
+        applyQuoteDensity()
+    }
+
+    private fun applyQuoteDensity() {
+        if (!::quoteView.isInitialized) return
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val crowded = (::callPanel.isInitialized && callPanel.visibility == View.VISIBLE) ||
+            (::mediaPanel.isInitialized && mediaPanel.visibility == View.VISIBLE)
+        quoteView.maxLines = when {
+            landscape && crowded -> 1
+            landscape || crowded -> 2
+            else -> 4
+        }
+        if (::cueDetail.isInitialized && landscape) {
+            cueDetail.maxLines = 1
+        }
+    }
+
+    private fun scheduleInactivityTimeout() {
+        timeoutHandler.removeCallbacks(inactivityTimeout)
+        if (isScreenOffLikely() || isFinishing) return
+        timeoutHandler.postDelayed(inactivityTimeout, LockScreenQuoteStore.timeoutMs(this))
+    }
+
+    private fun resetInactivityTimer() {
+        restoreBrightness()
+        scheduleInactivityTimeout()
+    }
+
+    private fun clearInactivityTimeout() {
+        timeoutHandler.removeCallbacks(inactivityTimeout)
+    }
+
+    /**
+     * After idle timeout: dim and drop any keep-awake flag so the system can sleep.
+     * Stay armed; SCREEN_OFF / onStop cleans observers. Touch restores brightness.
+     */
+    private fun onInactivityTimeout() {
+        if (isFinishing || isDestroyed || isScreenOffLikely()) return
+        dimmedForIdle = true
+        val params = window.attributes
+        params.screenBrightness = 0.04f
+        window.attributes = params
+        @Suppress("DEPRECATION")
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private fun restoreBrightness() {
+        if (!dimmedForIdle) return
+        dimmedForIdle = false
+        val params = window.attributes
+        params.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = params
     }
 
     /** Bottom row: Urge Rescue + Motivation + Random + Grok + mute (lock-allowlist paths). */
@@ -681,10 +810,12 @@ class LockScreenActivity : AppCompatActivity() {
             callPanel.visibility = View.GONE
             // Restore Spotify strip if a session is still active.
             bindMedia(LockScreenSpotify.snapshot(this))
+            applyQuoteDensity()
             return
         }
         callPanel.visibility = View.VISIBLE
         mediaPanel.visibility = View.GONE
+        applyQuoteDensity()
         callEyebrow.text = LockScreenCallLogic.eyebrow(snap.phase).uppercase()
         callLine.text = snap.caller
         callLine.contentDescription = "Open call. ${snap.caller}"
@@ -708,13 +839,16 @@ class LockScreenActivity : AppCompatActivity() {
         // Call strip wins — keep Spotify hidden while a call is showing.
         if (activeCall != null) {
             mediaPanel.visibility = View.GONE
+            applyQuoteDensity()
             return
         }
         if (snap == null) {
             mediaPanel.visibility = View.GONE
+            applyQuoteDensity()
             return
         }
         mediaPanel.visibility = View.VISIBLE
+        applyQuoteDensity()
         mediaLine.text = snap.line
         mediaLine.contentDescription = "Open Spotify. ${snap.line}"
         mediaPlay.text = if (snap.playing) "Ⅱ" else "▶"

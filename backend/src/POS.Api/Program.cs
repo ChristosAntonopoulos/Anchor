@@ -173,6 +173,7 @@ builder.Services.AddScoped<POS.Application.Services.Motivation.MotivationClipSer
 builder.Services.AddScoped<POS.Application.Services.Motivation.MotivationClipDownloadService>();
 builder.Services.AddScoped<POS.Application.Services.Gym.GymVideoService>();
 builder.Services.AddScoped<POS.Application.Services.UrgeRescue.UrgeRescueService>();
+builder.Services.AddScoped<POS.Application.Services.LockScreen.LockScreenQuoteService>();
 builder.Services.AddScoped<POS.Application.Services.Prep.PrepItemService>();
 builder.Services.AddScoped<POS.Application.Services.Routine.RoutineSettingsService>();
 builder.Services.AddSingleton<POS.Api.Services.AppReleaseService>();
@@ -437,6 +438,22 @@ catch (Exception ex)
 {
     var routineLogger = app.Services.GetRequiredService<ILogger<Program>>();
     routineLogger.LogWarning(ex, "Routine unification migration failed. Application will continue.");
+}
+
+// Seed lock-screen quotes when the store is empty. Independent of AutoSeedOnStartup (no wipe).
+try
+{
+    using var quoteScope = app.Services.CreateScope();
+    var quoteService = quoteScope.ServiceProvider
+        .GetRequiredService<POS.Application.Services.LockScreen.LockScreenQuoteService>();
+    var quoteLogger = quoteScope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    await quoteService.EnsureSeedAsync(POS.Core.Constants.AppConstants.DefaultUserId);
+    quoteLogger.LogInformation("Lock-screen quote seed check completed.");
+}
+catch (Exception ex)
+{
+    var quoteLogger = app.Services.GetRequiredService<ILogger<Program>>();
+    quoteLogger.LogWarning(ex, "Lock-screen quote seed failed. Application will continue.");
 }
 
 // Auto-seed database on startup if enabled and database doesn't exist

@@ -460,6 +460,19 @@ public static class MongoDbConfiguration
                 Builders<POS.Core.Entities.UrgeRescue.UrgeRescueSettings>.IndexKeys.Ascending(x => x.UserId),
                 new CreateIndexOptions { Unique = true }));
 
+        var lockScreenQuotes = database.GetCollection<POS.Core.Entities.LockScreen.LockScreenQuote>("lockScreenQuotes");
+        lockScreenQuotes.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.LockScreen.LockScreenQuote>(
+                Builders<POS.Core.Entities.LockScreen.LockScreenQuote>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.Order)));
+
+        var lockScreenSettings = database.GetCollection<POS.Core.Entities.LockScreen.LockScreenSettings>("lockScreenSettings");
+        lockScreenSettings.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.LockScreen.LockScreenSettings>(
+                Builders<POS.Core.Entities.LockScreen.LockScreenSettings>.IndexKeys.Ascending(x => x.UserId),
+                new CreateIndexOptions { Unique = true }));
+
         var urgeRescueWins = database.GetCollection<POS.Core.Entities.UrgeRescue.UrgeRescueWin>("urgeRescueWins");
         urgeRescueWins.Indexes.CreateOne(
             new CreateIndexModel<POS.Core.Entities.UrgeRescue.UrgeRescueWin>(
