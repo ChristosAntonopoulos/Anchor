@@ -27,7 +27,10 @@ API
 - Widget registry: GET /api/desktop/widgets
 - Home/window widgets include today's schedule from GET /api/schedule (read-only)
 - Phone lock config/status/usage/on-track are reused; desktop sends X-Platform: windows
-  and X-Device-Key (baked at publish time).
+  and X-Device-Key.
+- The published zip does not contain deviceKey or anchorApiKey. After the first run,
+  those keys live in %LOCALAPPDATA%\AnchorDesktop\config.json. An existing install
+  keeps working when a newer zip replaces appsettings.json.
 
 Privacy
 - Chrome/Edge: only the address-bar domain is reported (never titles or full URLs).

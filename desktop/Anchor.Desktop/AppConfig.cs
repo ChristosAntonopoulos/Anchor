@@ -18,29 +18,57 @@ internal sealed class AppConfig
     public static AppConfig Load()
     {
         var cfg = new AppConfig();
+        var bundledPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        var bundledDevice = string.Empty;
+        var bundledAnchor = string.Empty;
+        var savedDevice = string.Empty;
+        var savedAnchor = string.Empty;
+        var loaded = false;
         try
         {
-            var bundled = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
-            if (File.Exists(bundled))
+            if (File.Exists(bundledPath))
             {
-                ApplyJson(cfg, File.ReadAllText(bundled));
+                var bundledJson = File.ReadAllText(bundledPath);
+                ApplyJson(cfg, bundledJson);
+                bundledDevice = cfg.DeviceKey;
+                bundledAnchor = cfg.AnchorApiKey;
             }
 
             if (File.Exists(ConfigPath))
             {
-                ApplyJson(cfg, File.ReadAllText(ConfigPath));
+                var savedJson = File.ReadAllText(ConfigPath);
+                ApplyJson(cfg, savedJson);
+                savedDevice = ReadKey(savedJson, ShippedAppSettingsSecrets.DeviceKeyName);
+                savedAnchor = ReadKey(savedJson, ShippedAppSettingsSecrets.AnchorApiKeyName);
             }
+
+            // Empty shipped zip keys must not wipe a previously saved LocalAppData key.
+            cfg.DeviceKey = ShippedAppSettingsSecrets.ChooseKey(savedDevice, bundledDevice);
+            cfg.AnchorApiKey = ShippedAppSettingsSecrets.ChooseKey(savedAnchor, bundledAnchor);
+
+            var envDevice = Environment.GetEnvironmentVariable("ANCHOR_DESKTOP_DEVICE_KEY");
+            var envAnchor = Environment.GetEnvironmentVariable("ANCHOR_DESKTOP_API_KEY");
+            if (ShippedAppSettingsSecrets.HasValue(envDevice))
+                cfg.DeviceKey = envDevice!.Trim();
+            if (ShippedAppSettingsSecrets.HasValue(envAnchor))
+                cfg.AnchorApiKey = envAnchor!.Trim();
+
+            ScrubBundledSecrets(bundledPath);
+            loaded = true;
         }
         catch (Exception ex)
         {
             AppLog.Error("AppConfig.Load failed; keeping defaults", ex);
         }
 
-        if (string.IsNullOrWhiteSpace(cfg.DeviceId))
-        {
+        var deviceIdWasMissing = string.IsNullOrWhiteSpace(cfg.DeviceId);
+        if (deviceIdWasMissing)
             cfg.DeviceId = Guid.NewGuid().ToString("N");
+
+        // Persist migrated keys outside the install folder / published zip.
+        // A failed load must not overwrite an existing LocalAppData config.
+        if (loaded || !File.Exists(ConfigPath))
             cfg.Save();
-        }
 
         return cfg;
     }
@@ -87,5 +115,34 @@ internal sealed class AppConfig
 
         var id = JsonUtil.TryString(root, "deviceId");
         if (!string.IsNullOrWhiteSpace(id)) cfg.DeviceId = id!;
+    }
+
+    private static string ReadKey(string json, string name)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return JsonUtil.TryString(doc.RootElement, name) ?? string.Empty;
+        }
+        catch (JsonException)
+        {
+            return string.Empty;
+        }
+    }
+
+    private static void ScrubBundledSecrets(string bundledPath)
+    {
+        try
+        {
+            if (!File.Exists(bundledPath)) return;
+            var json = File.ReadAllText(bundledPath);
+            if (!ShippedAppSettingsSecrets.HasShippedSecrets(json)) return;
+            File.WriteAllText(bundledPath, ShippedAppSettingsSecrets.StripSecrets(json));
+            AppLog.Info("Scrubbed shipped appsettings secrets after loading LocalAppData keys");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("AppConfig scrub shipped secrets failed", ex);
+        }
     }
 }

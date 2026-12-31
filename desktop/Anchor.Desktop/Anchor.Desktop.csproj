@@ -42,5 +42,14 @@
     <None Update="INSTALL.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="strip-shipped-appsettings.py" />
   </ItemGroup>
+  <Target Name="StripShippedDesktopSecretsFromOutput" AfterTargets="CopyFilesToOutputDirectory">
+    <Exec Command="python3 &quot;$(MSBuildThisFileDirectory)strip-shipped-appsettings.py&quot; &quot;$(TargetDir)appsettings.json&quot;"
+          Condition="Exists('$(TargetDir)appsettings.json')" />
+  </Target>
+  <Target Name="StripShippedDesktopSecretsFromPublish" AfterTargets="Publish">
+    <Exec Command="python3 &quot;$(MSBuildThisFileDirectory)strip-shipped-appsettings.py&quot; &quot;$(PublishDir)appsettings.json&quot;"
+          Condition="Exists('$(PublishDir)appsettings.json')" />
+  </Target>
 </Project>
