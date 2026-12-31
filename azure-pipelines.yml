@@ -580,29 +580,21 @@ stages:
         set -euo pipefail
         VERSION_NAME="1.0.${BUILD_BUILDID}"
         API_BASE="http://185.193.66.50:31247/api"
-        DESKTOP_DEVICE_KEY=$(kubectl get secret pos-api-secrets -n "$(kubernetesNamespace)" -o jsonpath='{.data.DesktopDevice__Key}' 2>/dev/null | base64 -d || true)
-        ANCHOR_API_KEY=$(kubectl get secret pos-api-secrets -n "$(kubernetesNamespace)" -o jsonpath='{.data.AnchorApi__Key}' 2>/dev/null | base64 -d || true)
-        if [ -z "${DESKTOP_DEVICE_KEY}" ]; then
-          echo "ERROR: DesktopDevice__Key missing from cluster secret (Deploy must create it first)."
-          exit 1
-        fi
-        # Bake API URL + device key into shipped appsettings (values never echoed).
+        # Bake the public API URL only. Cluster keys must never ship in the zip.
         export DESKTOP_BAKE_API_BASE="$API_BASE"
-        export DESKTOP_BAKE_DEVICE_KEY="$DESKTOP_DEVICE_KEY"
-        export DESKTOP_BAKE_ANCHOR_KEY="${ANCHOR_API_KEY:-}"
         python3 - <<'PY'
         import json, os
         path = "desktop/Anchor.Desktop/appsettings.json"
         with open(path, "r", encoding="utf-8") as f:
             cfg = json.load(f)
         cfg["apiBaseUrl"] = os.environ["DESKTOP_BAKE_API_BASE"]
-        cfg["deviceKey"] = os.environ["DESKTOP_BAKE_DEVICE_KEY"]
-        cfg["anchorApiKey"] = os.environ.get("DESKTOP_BAKE_ANCHOR_KEY", "")
+        cfg["deviceKey"] = ""
+        cfg["anchorApiKey"] = ""
         cfg["autostart"] = True
         with open(path, "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2)
             f.write("\n")
-        print("Baked desktop appsettings (keys not shown). apiBaseUrl=", cfg["apiBaseUrl"])
+        print("Prepared desktop appsettings with empty keys. apiBaseUrl=", cfg["apiBaseUrl"])
         PY
         # Hard clean: self-hosted agents reuse _work/N; stale publish/bin/obj must never be zipped.
         rm -rf "$OUT" "$(dirname "$ZIP_PATH")"
@@ -626,10 +618,11 @@ stages:
           -p:FileVersion="${FILE_VERSION}" \
           -p:InformationalVersion="${VERSION_NAME}" \
           -o "$OUT"
+        python3 desktop/Anchor.Desktop/strip-shipped-appsettings.py "$OUT/appsettings.json"
         # Gate: single-file only — FileVersion match, BUNDLE + shell markers, zip allowlist ≤3 files.
         export FILE_VERSION
         python3 - <<'PY'
-        import os, struct, sys, zipfile
+        import json, os, struct, sys, zipfile
 
         out = os.environ["OUT"]
         zip_path = os.environ["ZIP_PATH"]
@@ -710,6 +703,18 @@ stages:
         if missing_ship:
             print("ERROR: publish output missing required ship file(s):", ", ".join(missing_ship), file=sys.stderr)
             sys.exit(1)
+
+        settings_path = os.path.join(out, "appsettings.json")
+        with open(settings_path, "r", encoding="utf-8") as f:
+            shipped = json.load(f)
+        leaked = [
+            key for key in ("deviceKey", "anchorApiKey")
+            if isinstance(shipped.get(key), str) and shipped.get(key).strip()
+        ]
+        if leaked:
+            print("ERROR: published appsettings still contains secret field(s):", ", ".join(leaked), file=sys.stderr)
+            sys.exit(1)
+        print("Published appsettings secret fields are empty (values not shown).")
 
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for name in allowed:
