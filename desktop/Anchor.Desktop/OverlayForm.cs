@@ -1,9 +1,10 @@
 namespace Anchor.Desktop;
 
 /// <summary>
-/// Phone-lock overlay: TopMost cover with visible reason, countdown, and emergency unlock.
-/// Must never be a blank dark plane, must never hide from Alt+Tab, and must failsafe-hide
-/// if content cannot be rendered / refreshed within 10s.
+/// Phone-lock overlay: shown only after explicit PC-lock opt-in. TopMost cover with
+/// visible reason, countdown, and emergency unlock. Esc / Dismiss / Alt+F4 hide it
+/// immediately. Must never be a blank dark plane, must never hide from Alt+Tab, and
+/// must failsafe-hide if content cannot be rendered / refreshed within 10s.
 /// </summary>
 internal sealed class OverlayForm : Form
 {
@@ -14,6 +15,7 @@ internal sealed class OverlayForm : Form
     private readonly TextBox _code = new();
     private readonly Button _unlockBtn = new();
     private readonly Button _passBtn = new();
+    private readonly Button _dismissBtn = new();
     private readonly System.Windows.Forms.Timer _failsafe = new() { Interval = 10_000 };
     private DateTime _shownUtc;
     private bool _contentReady;
@@ -22,6 +24,7 @@ internal sealed class OverlayForm : Form
     public event Func<string, Task<bool>>? UnlockWithCodeRequested;
     public event Func<Task<bool>>? EmergencyPassRequested;
     public event Action? FailsafeHideRequested;
+    public event Action? DismissRequested;
 
     public OverlayForm()
     {
@@ -58,7 +61,7 @@ internal sealed class OverlayForm : Form
         _hint.TextAlign = ContentAlignment.MiddleCenter;
         _hint.Font = new Font("Segoe UI", 12, FontStyle.Regular);
         _hint.ForeColor = Color.FromArgb(160, 170, 185);
-        _hint.Text = "Ctrl+Alt+Del and Task Manager always work. Tray → Exit ends the app.";
+        _hint.Text = "Esc or Dismiss returns to Windows immediately. Tray → Exit ends the app.";
 
         _status.AutoSize = false;
         _status.TextAlign = ContentAlignment.MiddleCenter;
@@ -85,12 +88,20 @@ internal sealed class OverlayForm : Form
         _passBtn.ForeColor = Color.White;
         _passBtn.Click += async (_, _) => await TryEmergencyPassAsync();
 
+        _dismissBtn.Text = "Dismiss";
+        _dismissBtn.Font = new Font("Segoe UI", 12, FontStyle.Bold);
+        _dismissBtn.FlatStyle = FlatStyle.Flat;
+        _dismissBtn.BackColor = Color.FromArgb(70, 90, 70);
+        _dismissBtn.ForeColor = Color.White;
+        _dismissBtn.Click += (_, _) => RequestDismiss();
+
         Controls.Add(_reason);
         Controls.Add(_timeLeft);
         Controls.Add(_hint);
         Controls.Add(_code);
         Controls.Add(_unlockBtn);
         Controls.Add(_passBtn);
+        Controls.Add(_dismissBtn);
         Controls.Add(_status);
 
         Resize += (_, _) => LayoutControls();
@@ -108,6 +119,13 @@ internal sealed class OverlayForm : Form
 
         KeyDown += async (_, e) =>
         {
+            if (e.KeyCode == Keys.Escape)
+            {
+                e.Handled = true;
+                RequestDismiss();
+                return;
+            }
+
             if (e.KeyCode == Keys.Enter)
             {
                 e.Handled = true;
@@ -196,15 +214,22 @@ internal sealed class OverlayForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        // Alt+F4 must not dismiss lock; Application/Task Manager exit must.
+        // Alt+F4 / close must dismiss immediately — never trap the PC.
         if (e.CloseReason == CloseReason.UserClosing)
         {
             e.Cancel = true;
-            _status.Text = "Use emergency unlock, or Tray → Exit to quit Anchor.";
+            RequestDismiss();
             return;
         }
 
         base.OnFormClosing(e);
+    }
+
+    private void RequestDismiss()
+    {
+        try { DismissRequested?.Invoke(); }
+        catch (Exception ex) { AppLog.Error("OverlayForm dismiss", ex); }
+        try { Hide(); } catch { /* ignore */ }
     }
 
     private async Task TryUnlockWithCodeAsync()
@@ -271,7 +296,8 @@ internal sealed class OverlayForm : Form
         _code.SetBounds(cx - fieldW / 2, h / 2 + 30, fieldW - 110, 36);
         _unlockBtn.SetBounds(cx + fieldW / 2 - 100, h / 2 + 30, 100, 36);
         _passBtn.SetBounds(cx - fieldW / 2, h / 2 + 80, fieldW, 40);
-        _status.SetBounds(40, h / 2 + 140, w - 80, 36);
+        _dismissBtn.SetBounds(cx - fieldW / 2, h / 2 + 128, fieldW, 40);
+        _status.SetBounds(40, h / 2 + 176, w - 80, 36);
     }
 
     protected override void Dispose(bool disposing)
