@@ -27,6 +27,7 @@ internal static class NativeMethods
     public const int WS_EX_APPWINDOW = 0x00040000;
     public const int WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
 
+    public const int WM_HOTKEY = 0x0312;
     public const uint WM_SPAWN_WORKER = 0x052C;
     public const uint WM_MOUSEACTIVATE = 0x0021;
     public const uint WM_WINDOWPOSCHANGING = 0x0046;
@@ -220,6 +221,14 @@ internal static class NativeMethods
     public static readonly IntPtr HWND_NOTOPMOST = new(-2);
     public static readonly IntPtr HWND_TOP = new(0);
     public static readonly IntPtr HWND_BOTTOM = new(1);
+    /// <summary>Message-only parent. Never shown, never covers the desktop.</summary>
+    public static readonly IntPtr HWND_MESSAGE = new(-3);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
     [DllImport("ntdll.dll")]
     public static extern int RtlGetVersion(ref OSVERSIONINFOEX versionInfo);

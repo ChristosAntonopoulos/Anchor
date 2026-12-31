@@ -13,6 +13,7 @@ Install
 8. Exit fully from the tray menu.
 9. PC lock overlay is OFF by default. Tray → "Enforce PC lock" is the explicit opt-in.
    If the overlay appears, Esc, Dismiss, or Alt+F4 returns to Windows immediately.
+10. Emergency exit: Ctrl+Alt+Shift+Q closes Anchor Desktop immediately.
 
 API
 - Default API: http://185.193.66.50:31247/api
