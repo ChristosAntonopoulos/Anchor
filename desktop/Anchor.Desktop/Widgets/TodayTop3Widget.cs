@@ -1,11 +1,15 @@
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Color = System.Windows.Media.Color;
 using FontFamily = System.Windows.Media.FontFamily;
 using Orientation = System.Windows.Controls.Orientation;
+using Button = System.Windows.Controls.Button;
+using Cursors = System.Windows.Input.Cursors;
 using Anchor.Desktop.Core;
+using Anchor.Desktop.Host;
 using Anchor.Desktop.Sdk;
 
 namespace Anchor.Desktop.Widgets;
@@ -15,7 +19,10 @@ internal sealed class TodayTop3Widget : IWidget
     private IWidgetContext? _ctx;
     private StackPanel? _list;
     private TextBlock? _status;
+    private QuickAddTaskPanel? _quickAdd;
     private IDisposable? _sub;
+    private IDisposable? _openSub;
+    private IDisposable? _dismissSub;
     private bool _received;
 
     public WidgetManifest Manifest { get; } = new(
@@ -43,8 +50,44 @@ internal sealed class TodayTop3Widget : IWidget
             Foreground = new SolidColorBrush(Color.FromRgb(0x8B, 0x98, 0xA8)),
             VerticalAlignment = VerticalAlignment.Center
         });
+        var addBtn = new Button
+        {
+            Content = "+ Add",
+            Margin = new Thickness(12, 0, 0, 0),
+            Padding = new Thickness(8, 2, 8, 2),
+            FontSize = 12,
+            Cursor = Cursors.Hand,
+            Background = new SolidColorBrush(Color.FromRgb(0x15, 0x1B, 0x24)),
+            Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF7)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x1E, 0x27, 0x33)),
+            ToolTip = "Quick add task",
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        addBtn.Click += (_, _) => OpenQuickAdd();
+        titleRow.Children.Add(addBtn);
         DockPanel.SetDock(titleRow, Dock.Top);
         root.Children.Add(titleRow);
+
+        _quickAdd = new QuickAddTaskPanel(context.QuickAdd);
+        _quickAdd.Dismissed += () => context.Bus.Publish(QuickAddTaskPolicy.EditingTopic, false);
+        DockPanel.SetDock(_quickAdd, Dock.Bottom);
+        root.Children.Add(_quickAdd);
+        _openSub = context.Bus.Subscribe(QuickAddTaskPolicy.OpenTopic, _ =>
+        {
+            var panel = _quickAdd;
+            if (panel == null) return;
+            void Open() => OpenQuickAdd();
+            if (panel.Dispatcher.CheckAccess()) Open();
+            else panel.Dispatcher.Invoke(Open);
+        });
+        _dismissSub = context.Bus.Subscribe(QuickAddTaskPolicy.DismissTopic, _ =>
+        {
+            var panel = _quickAdd;
+            if (panel == null) return;
+            void Close() => TryDismissQuickAdd();
+            if (panel.Dispatcher.CheckAccess()) Close();
+            else panel.Dispatcher.Invoke(Close);
+        });
 
         _status = new TextBlock
         {
@@ -159,6 +202,20 @@ internal sealed class TodayTop3Widget : IWidget
         Foreground = new SolidColorBrush(Color.FromRgb(0x8B, 0x98, 0xA8))
     };
 
+    private void OpenQuickAdd()
+    {
+        if (_quickAdd == null || _ctx == null) return;
+        _ctx.Bus.Publish(QuickAddTaskPolicy.EditingTopic, true);
+        _quickAdd.Open();
+    }
+
+    public bool TryDismissQuickAdd()
+    {
+        if (_quickAdd == null || !_quickAdd.IsOpen) return false;
+        _quickAdd.Dismiss();
+        return true;
+    }
+
     public void OnResume() { }
     public void OnSuspend() { }
 
@@ -166,6 +223,12 @@ internal sealed class TodayTop3Widget : IWidget
     {
         _sub?.Dispose();
         _sub = null;
+        _openSub?.Dispose();
+        _openSub = null;
+        _dismissSub?.Dispose();
+        _dismissSub = null;
+        try { _quickAdd?.Dismiss(); } catch { /* ignore */ }
+        _quickAdd = null;
         return ValueTask.CompletedTask;
     }
 }

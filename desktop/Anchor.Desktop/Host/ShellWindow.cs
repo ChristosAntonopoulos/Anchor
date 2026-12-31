@@ -18,6 +18,9 @@ internal sealed class ShellWindow : Window
     private readonly WidgetRegistry _registry;
     private readonly DataHub _dataHub;
     private readonly MessageBus _bus;
+    private readonly QuickAddTaskService? _quickAdd;
+    private IDisposable? _quickAddEditSub;
+    private bool _quickAddEditing;
     private readonly DockPanel _root = new();
     private readonly Grid _grid = new();
     private readonly TextBlock _statusBanner = new();
@@ -32,12 +35,13 @@ internal sealed class ShellWindow : Window
     public event Action? CloseToTrayRequested;
     private bool _forceClose;
 
-    public ShellWindow(LayoutService layouts, WidgetRegistry registry, DataHub dataHub, MessageBus bus)
+    public ShellWindow(LayoutService layouts, WidgetRegistry registry, DataHub dataHub, MessageBus bus, QuickAddTaskService? quickAdd = null)
     {
         _layouts = layouts;
         _registry = registry;
         _dataHub = dataHub;
         _bus = bus;
+        _quickAdd = quickAdd;
 
         Title = "Anchor";
         // Default: normal resizable non-Topmost window — never fullscreen/kiosk unless configured.
@@ -93,10 +97,21 @@ internal sealed class ShellWindow : Window
         _root.Children.Add(scroll);
         Content = _root;
 
+        _quickAddEditSub = _bus.Subscribe(QuickAddTaskPolicy.EditingTopic, payload =>
+        {
+            _quickAddEditing = payload is true;
+        });
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape)
             {
+                if (_quickAddEditing)
+                {
+                    _bus.Publish(QuickAddTaskPolicy.DismissTopic);
+                    e.Handled = true;
+                    return;
+                }
+
                 HideToTray();
                 e.Handled = true;
             }
@@ -333,7 +348,7 @@ internal sealed class ShellWindow : Window
         var bound = 0;
         foreach (var p in placements.Where(p => p.Visible))
         {
-            var host = new WidgetHostControl(_registry, _dataHub, _bus)
+            var host = new WidgetHostControl(_registry, _dataHub, _bus, _quickAdd)
             {
                 Margin = new Thickness(gap / 2)
             };
@@ -375,6 +390,8 @@ internal sealed class ShellWindow : Window
     {
         _pollCts?.Cancel();
         _watchdog.Stop();
+        try { _quickAddEditSub?.Dispose(); } catch { /* ignore */ }
+        _quickAddEditSub = null;
         base.OnClosed(e);
     }
 }

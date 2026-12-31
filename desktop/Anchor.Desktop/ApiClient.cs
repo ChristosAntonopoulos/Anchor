@@ -59,22 +59,41 @@ internal sealed class ApiClient
 
     public async Task<JsonElement?> PostAsync(string path, object body, CancellationToken ct = default)
     {
+        var (status, data, _) = await PostRawAsync(path, body, ct).ConfigureAwait(false);
+        return status is >= 200 and < 300 ? data : null;
+    }
+
+    /// <summary>
+    /// POST that keeps the HTTP status and envelope message so callers can
+    /// fall back (for example today-full → inbox) without swallowing 400s.
+    /// </summary>
+    public async Task<(int Status, JsonElement? Body, string? Message)> PostRawAsync(
+        string path,
+        object body,
+        CancellationToken ct = default)
+    {
         try
         {
             using var req = CreateRequest(HttpMethod.Post, path);
             req.Content = new StringContent(JsonSerializer.Serialize(body, JsonOpts), Encoding.UTF8, "application/json");
             using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
             LastOnline = res.IsSuccessStatusCode || (int)res.StatusCode is >= 400 and < 500;
-            if (!res.IsSuccessStatusCode) return null;
-            await using var stream = await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
-            return ExtractData(doc.RootElement);
+            var text = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(text))
+                return ((int)res.StatusCode, null, res.IsSuccessStatusCode ? null : $"HTTP {(int)res.StatusCode}");
+
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            var message = Core.QuickAddTaskPolicy.ReadEnvelopeMessage(root);
+            if (!res.IsSuccessStatusCode)
+                return ((int)res.StatusCode, null, message ?? $"HTTP {(int)res.StatusCode}");
+            return ((int)res.StatusCode, ExtractData(root), message);
         }
         catch (Exception ex)
         {
             LastOnline = false;
             AppLog.Error($"POST {path} failed", ex);
-            return null;
+            return (0, null, "Can't reach Anchor");
         }
     }
 

@@ -23,6 +23,7 @@ internal interface IWidgetContext
     System.Text.Json.JsonElement Settings { get; }
     Core.DataHub DataHub { get; }
     Core.MessageBus Bus { get; }
+    QuickAddTaskService? QuickAdd { get; }
     Action<string> Log { get; }
     DateTimeOffset Now { get; }
 }
