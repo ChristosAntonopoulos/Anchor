@@ -157,6 +157,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private ContextMenuStrip BuildMenu()
     {
         var menu = new ContextMenuStrip();
+        ApplyTrayMenuLabelFont(menu);
         menu.Opening += (_, _) =>
         {
             menu.Items.Clear();
@@ -204,34 +205,21 @@ internal sealed class TrayAppContext : ApplicationContext
             };
             menu.Items.Add(lockOptIn);
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.PowerButton, "Exit  (Ctrl+Alt+Shift+Q)", "⏻"), null, (_, _) => ExitThread());
-            TryApplyTrayMenuGlyphFont(menu);
         };
         return menu;
     }
 
-    private static void TryApplyTrayMenuGlyphFont(ContextMenuStrip menu)
+    private static void ApplyTrayMenuLabelFont(ContextMenuStrip menu)
     {
         try
         {
-            // WinForms can paint MDL2 / Fluent if installed; otherwise glyphs fall back via UiGlyphs.Tray.
-            foreach (var name in new[] { UiGlyphs.FontFluent, UiGlyphs.FontMdl2, "Segoe UI Symbol" })
-            {
-                try
-                {
-                    using var probe = new Font(name, 9f);
-                    if (string.Equals(probe.Name, name, StringComparison.OrdinalIgnoreCase)
-                        || probe.Name.Contains("Segoe", StringComparison.OrdinalIgnoreCase))
-                    {
-                        menu.Font = new Font(name, 9f);
-                        return;
-                    }
-                }
-                catch { /* try next */ }
-            }
+            menu.Font = new Font(TrayMenuFonts.LabelFontName, TrayMenuFonts.LabelFontSize);
+            if (TrayMenuFonts.IsIconFontName(menu.Font.Name))
+                menu.Font = SystemFonts.MenuFont ?? Control.DefaultFont;
         }
         catch (Exception ex)
         {
-            AppLog.Error("TryApplyTrayMenuGlyphFont", ex);
+            AppLog.Error("ApplyTrayMenuLabelFont", ex);
         }
     }
 
