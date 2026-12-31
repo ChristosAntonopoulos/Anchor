@@ -473,6 +473,20 @@ public static class MongoDbConfiguration
                 Builders<POS.Core.Entities.LockScreen.LockScreenSettings>.IndexKeys.Ascending(x => x.UserId),
                 new CreateIndexOptions { Unique = true }));
 
+        var dailySteps = database.GetCollection<POS.Core.Entities.Steps.DailyStep>("dailySteps");
+        dailySteps.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Steps.DailyStep>(
+                Builders<POS.Core.Entities.Steps.DailyStep>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.LocalDate),
+                new CreateIndexOptions { Unique = true }));
+
+        var stepsSettings = database.GetCollection<POS.Core.Entities.Steps.StepsSettings>("stepsSettings");
+        stepsSettings.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Steps.StepsSettings>(
+                Builders<POS.Core.Entities.Steps.StepsSettings>.IndexKeys.Ascending(x => x.UserId),
+                new CreateIndexOptions { Unique = true }));
+
         var urgeRescueWins = database.GetCollection<POS.Core.Entities.UrgeRescue.UrgeRescueWin>("urgeRescueWins");
         urgeRescueWins.Indexes.CreateOne(
             new CreateIndexModel<POS.Core.Entities.UrgeRescue.UrgeRescueWin>(

@@ -1,5 +1,7 @@
 package com.pos.mobile
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
@@ -17,7 +19,9 @@ import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import com.pos.mobile.launcher.DockApp
@@ -33,6 +37,12 @@ import com.pos.mobile.launcher.PageScrollView
 import com.pos.mobile.launcher.WidgetAction
 import com.pos.mobile.launcher.WidgetHost
 import com.pos.mobile.ControlPanelClient
+import com.pos.mobile.steps.HealthConnectSteps
+import com.pos.mobile.steps.StepsApi
+import com.pos.mobile.steps.StepsHistoryOverlay
+import com.pos.mobile.steps.StepsHomeStrip
+import com.pos.mobile.steps.StepsPermission
+import com.pos.mobile.steps.StepsStore
 import kotlin.math.abs
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -48,9 +58,22 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var dockAppsRow: LinearLayout
     private lateinit var pagesPager: HomePagesPager
     private lateinit var dateView: TextView
+    private lateinit var stepsStrip: StepsHomeStrip
     private var allApps: AllAppsOverlay? = null
     private var recents: RecentsOverlay? = null
     private var edit: EditHomeOverlay? = null
+    private var stepsHistory: StepsHistoryOverlay? = null
+    private val healthPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        requestActivityRecognitionIfNeeded()
+        refreshSteps()
+    }
+    private val activityPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        refreshSteps()
+    }
     private var openedRecents = false
     private var recentsTrack = false
     private var recentsStartX = 0f
@@ -101,6 +124,7 @@ class HomeActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    stepsHistory != null -> closeStepsHistory()
                     recents != null -> closeRecents()
                     edit != null -> closeEdit()
                     allApps != null -> closeAllApps()
@@ -224,6 +248,8 @@ class HomeActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshVisible()
+        maybeAskStepsPermissionOnce()
+        refreshSteps()
         if (intent?.getBooleanExtra(LauncherIntents.EXTRA_OPEN_RECENTS, false) == true) {
             intent?.removeExtra(LauncherIntents.EXTRA_OPEN_RECENTS)
             if (recents == null) openRecents()
@@ -296,8 +322,15 @@ class HomeActivity : AppCompatActivity() {
             topMargin = LauncherPalette.dp(root, 2)
         })
         root.addView(rule, LinearLayout.LayoutParams(LauncherPalette.dp(root, 36), 1).apply {
-            topMargin = LauncherPalette.dp(root, 10)
-            bottomMargin = LauncherPalette.dp(root, 10)
+            topMargin = LauncherPalette.dp(root, 8)
+            bottomMargin = LauncherPalette.dp(root, 6)
+        })
+        stepsStrip = StepsHomeStrip(this).apply {
+            onOpenHistory = { openStepsHistory() }
+            onRequestPermission = { requestStepsPermission() }
+        }
+        root.addView(stepsStrip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = LauncherPalette.dp(root, 6)
         })
         root.addView(pagesPager, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(dock())
@@ -576,6 +609,70 @@ class HomeActivity : AppCompatActivity() {
         layout.homeWidgets().forEach { homeWidgets.provider(it.instanceId)?.refresh() }
         layout.developerWidgets().forEach { developerWidgets.provider(it.instanceId)?.refresh() }
         bindFavorites()
+        if (::stepsStrip.isInitialized) stepsStrip.bind()
+    }
+
+    private fun maybeAskStepsPermissionOnce() {
+        if (preview) return
+        if (StepsStore.askedPermission(this)) return
+        if (!StepsPermission.needsPrompt(this)) {
+            StepsStore.markAskedPermission(this)
+            return
+        }
+        StepsStore.markAskedPermission(this)
+        requestStepsPermission()
+    }
+
+    private fun requestStepsPermission() {
+        StepsStore.markAskedPermission(this)
+        if (HealthConnectSteps.sdkAvailable(this) && !HealthConnectSteps.hasPermission(this)) {
+            healthPermissionLauncher.launch(HealthConnectSteps.readPermission)
+            return
+        }
+        requestActivityRecognitionIfNeeded()
+    }
+
+    private fun requestActivityRecognitionIfNeeded() {
+        if (Build.VERSION.SDK_INT < 29) {
+            refreshSteps()
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            refreshSteps()
+            return
+        }
+        if (HealthConnectSteps.hasPermission(this)) {
+            refreshSteps()
+            return
+        }
+        activityPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+    }
+
+    private fun refreshSteps() {
+        if (::stepsStrip.isInitialized) stepsStrip.bind()
+        StepsApi.enqueueSync(this, force = false)
+        stepsStrip.postDelayed({
+            if (::stepsStrip.isInitialized) stepsStrip.bind()
+        }, 1_200L)
+    }
+
+    private fun openStepsHistory() {
+        if (stepsHistory != null) return
+        closeRecents()
+        closeAllApps()
+        closeEdit()
+        val overlay = StepsHistoryOverlay(this)
+        overlay.setOnClose { closeStepsHistory() }
+        stepsHistory = overlay
+        addContentView(overlay, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        LauncherEdges.bind(overlay)
+    }
+
+    private fun closeStepsHistory() {
+        (stepsHistory?.parent as? ViewGroup)?.removeView(stepsHistory)
+        stepsHistory = null
     }
 
     private fun openRecents() {

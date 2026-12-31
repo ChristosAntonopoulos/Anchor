@@ -24,11 +24,14 @@
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
   <uses-permission android:name="android.permission.NFC"/>
   <uses-permission android:name="android.permission.CAMERA"/>
+  <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
+  <uses-permission android:name="android.permission.health.READ_STEPS"/>
   <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions"/>
   <uses-feature android:name="android.hardware.nfc" android:required="false"/>
   <uses-feature android:name="android.hardware.camera" android:required="false"/>
   <queries>
     <package android:name="com.google.android.apps.walletnfcrel"/>
+    <package android:name="com.google.android.apps.healthdata"/>
     <package android:name="com.openai.chatgpt"/>
     <package android:name="com.google.android.apps.nbu.paisa.user"/>
     <package android:name="com.samsung.android.spay"/>
@@ -44,6 +47,9 @@
       <action android:name="android.intent.action.VIEW"/>
       <category android:name="android.intent.category.BROWSABLE"/>
       <data android:scheme="https"/>
+    </intent>
+    <intent>
+      <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/>
     </intent>
     <intent>
       <action android:name="android.intent.action.MAIN"/>
@@ -267,6 +273,24 @@
         android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode"/>
     <!-- showWhenLocked/turnScreenOn only for Morning/Night FSI — gated in MainActivity at runtime.
          Leaving them always-on made assistant notification taps take over the lock face and feel broken. -->
+    <activity
+        android:name=".steps.StepsRationaleActivity"
+        android:exported="true"
+        android:theme="@style/AppTheme">
+      <intent-filter>
+        <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/>
+      </intent-filter>
+    </activity>
+    <activity-alias
+        android:name="ViewPermissionUsageActivity"
+        android:exported="true"
+        android:targetActivity=".steps.StepsRationaleActivity"
+        android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW_PERMISSION_USAGE"/>
+        <category android:name="android.intent.category.HEALTH_PERMISSIONS"/>
+      </intent-filter>
+    </activity-alias>
     <activity android:name=".MainActivity" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:theme="@style/Theme.App.SplashScreen" android:exported="true" android:screenOrientation="portrait" android:showWhenLocked="false" android:turnScreenOn="false">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>

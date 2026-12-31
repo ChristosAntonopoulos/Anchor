@@ -174,6 +174,7 @@ builder.Services.AddScoped<POS.Application.Services.Motivation.MotivationClipDow
 builder.Services.AddScoped<POS.Application.Services.Gym.GymVideoService>();
 builder.Services.AddScoped<POS.Application.Services.UrgeRescue.UrgeRescueService>();
 builder.Services.AddScoped<POS.Application.Services.LockScreen.LockScreenQuoteService>();
+builder.Services.AddScoped<POS.Application.Services.Steps.StepsService>();
 builder.Services.AddScoped<POS.Application.Services.Prep.PrepItemService>();
 builder.Services.AddScoped<POS.Application.Services.Routine.RoutineSettingsService>();
 builder.Services.AddSingleton<POS.Api.Services.AppReleaseService>();
