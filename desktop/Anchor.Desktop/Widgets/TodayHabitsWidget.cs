@@ -16,6 +16,7 @@ internal sealed class TodayHabitsWidget : IWidget
     private StackPanel? _list;
     private TextBlock? _status;
     private IDisposable? _sub;
+    private bool _received;
 
     public WidgetManifest Manifest { get; } = new(
         LayoutWidgetEnsure.TodayHabitsType, "Today's habits", "1.0.0", (10, 4), (4, 2),
@@ -54,6 +55,7 @@ internal sealed class TodayHabitsWidget : IWidget
         root.Children.Add(_status);
 
         _list = new StackPanel();
+        _list.Children.Add(Muted(WidgetPlaceholder.Loading));
         var scroll = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -91,10 +93,14 @@ internal sealed class TodayHabitsWidget : IWidget
                 }
             }
 
+            _received = true;
             var items = TodayHabitsParser.Parse(data);
-            if (items.Count == 0)
+            var emptyCopy = data == null ? "No habits" : "No habit items";
+            var placeholder = WidgetPlaceholder.ForBody(
+                _received, data != null, offline, items.Count == 0, emptyCopy);
+            if (placeholder != null)
             {
-                list.Children.Add(Muted(data == null ? "No habits" : "No habit items"));
+                list.Children.Add(Muted(placeholder));
                 return;
             }
 
