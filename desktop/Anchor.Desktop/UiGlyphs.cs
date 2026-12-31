@@ -98,6 +98,11 @@ internal static class UiGlyphs
         };
     }
 
+    // WinForms tray menus stay on Segoe UI. Private-use glyphs would paint as
+    // missing-glyph boxes next to the label, so always use the ASCII fallback.
     public static string Tray(string glyph, string text, string ascii)
-        => HasGlyphFont() ? $"{glyph}  {text}" : $"{ascii}  {text}";
+    {
+        _ = glyph;
+        return TrayMenuFonts.ItemText(ascii, text);
+    }
 }
