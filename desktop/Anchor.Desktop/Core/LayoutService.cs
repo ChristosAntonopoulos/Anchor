@@ -26,7 +26,7 @@ internal sealed class LayoutService
 
         if (body != null && JsonUtil.IsObject(body.Value))
         {
-            var ensured = LayoutWidgetEnsure.EnsureTodaySchedule(body.Value);
+            var ensured = LayoutWidgetEnsure.EnsureMissingHomeWidgets(body.Value);
             _layout = ensured;
             _etag = etag;
             if (JsonUtil.TryInt(body.Value, "revision", out var rev))
@@ -38,7 +38,7 @@ internal sealed class LayoutService
         var cached = TryReadCache();
         if (cached != null)
         {
-            var ensuredCache = LayoutWidgetEnsure.EnsureTodaySchedule(cached.Value);
+            var ensuredCache = LayoutWidgetEnsure.EnsureMissingHomeWidgets(cached.Value);
             _layout = ensuredCache;
             return ensuredCache;
         }
@@ -106,6 +106,8 @@ internal sealed class LayoutService
             { "instanceId": "today-1", "type": "today_top3", "x": 4, "y": 0, "w": 6, "h": 3, "visible": true,
               "refreshSec": 120, "settings": {} },
             { "instanceId": "schedule-1", "type": "today_schedule", "x": 0, "y": 3, "w": 10, "h": 4, "visible": true,
+              "refreshSec": 60, "settings": {} },
+            { "instanceId": "habits-1", "type": "today_habits", "x": 0, "y": 7, "w": 10, "h": 4, "visible": true,
               "refreshSec": 60, "settings": {} }
           ]
         }
