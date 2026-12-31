@@ -1,11 +1,15 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using Color = System.Windows.Media.Color;
 using FontFamily = System.Windows.Media.FontFamily;
 using WpfButton = System.Windows.Controls.Button;
+using WpfControl = System.Windows.Controls.Control;
 using WpfOrientation = System.Windows.Controls.Orientation;
 using WpfHorizontalAlignment = System.Windows.HorizontalAlignment;
 using WpfVerticalAlignment = System.Windows.VerticalAlignment;
@@ -33,6 +37,16 @@ internal sealed class PinDockControl : Border
     private readonly TextBlock _toast = new();
     private string? _dragPinId;
     private bool _enabled = true;
+
+    private static readonly SolidColorBrush MenuSurface = FreezeBrush(PinDockMenuTheme.SurfaceRgb);
+    private static readonly SolidColorBrush MenuBorder = FreezeBrush(PinDockMenuTheme.BorderRgb);
+    private static readonly SolidColorBrush MenuText = FreezeBrush(PinDockMenuTheme.TextRgb);
+    private static readonly SolidColorBrush MenuMuted = FreezeBrush(PinDockMenuTheme.MutedRgb);
+    private static readonly SolidColorBrush MenuHover = FreezeBrush(PinDockMenuTheme.HoverRgb);
+    private static readonly FontFamily MenuLabelFont = new(PinDockMenuTheme.LabelFontName);
+    private static readonly Style MenuItemStyle = CreateMenuItemStyle();
+    private static readonly Style MenuSeparatorStyle = CreateSeparatorStyle();
+    private static readonly ControlTemplate MenuTemplate = CreateMenuTemplate();
 
     public event Action? PinCurrentAppRequested;
 
@@ -109,9 +123,9 @@ internal sealed class PinDockControl : Border
         };
         addBtn.Click += (_, _) => PickAndPin();
 
-        var addMenu = new ContextMenu();
-        addMenu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.OpenFile, "Browse…", "+"), PickAndPin));
-        addMenu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.Pin, "Pin current app", "*"), () => RequestPinCurrentApp()));
+        var addMenu = CreateMenu();
+        addMenu.Items.Add(MakeItem(PinDockMenuTheme.ItemLabel("+", "Browse…"), PickAndPin));
+        addMenu.Items.Add(MakeItem(PinDockMenuTheme.ItemLabel("*", "Pin current app"), () => RequestPinCurrentApp()));
         addBtn.MouseRightButtonUp += (_, e) =>
         {
             addMenu.PlacementTarget = addBtn;
@@ -219,13 +233,13 @@ internal sealed class PinDockControl : Border
 
     private void ShowPinMenu(PinDto pin, FrameworkElement anchor)
     {
-        var menu = new ContextMenu();
-        menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.Play, "Open", ">"), () =>
+        var menu = CreateMenu();
+        menu.Items.Add(MakeItem(PinDockMenuTheme.ItemLabel(">", "Open"), () =>
         {
             if (!AppLauncher.Launch(pin, out var err))
                 ShowToast(err ?? "Launch failed");
         }));
-        menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.OpenFolder, "Open file location", "…"), () =>
+        menu.Items.Add(MakeItem(PinDockMenuTheme.ItemLabel("…", "Open file location"), () =>
         {
             var (path, missing) = AppLauncher.ResolveTarget(pin);
             if (missing || path == null)
@@ -242,7 +256,7 @@ internal sealed class PinDockControl : Border
             }
             catch (Exception ex) { AppLog.Error("Open file location", ex); }
         }));
-        menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.Rename, "Rename", "#"), async () =>
+        menu.Items.Add(MakeItem(PinDockMenuTheme.ItemLabel("#", "Rename"), async () =>
         {
             var name = Prompt("Rename pin", pin.Label);
             if (string.IsNullOrWhiteSpace(name)) return;
@@ -251,7 +265,7 @@ internal sealed class PinDockControl : Border
         }));
         if (pin.Missing)
         {
-            menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.OpenFile, "Locate…", "?"), async () =>
+            menu.Items.Add(MakeItem(PinDockMenuTheme.ItemLabel("?", "Locate…"), async () =>
             {
                 var dlg = new WpfOpenFileDialog
                 {
@@ -264,10 +278,10 @@ internal sealed class PinDockControl : Border
             }));
         }
         menu.Items.Add(new Separator());
-        menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.Back, "Move left", "<"), async () => await MovePinAsync(pin.Id, -1)));
-        menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.Forward, "Move right", ">"), async () => await MovePinAsync(pin.Id, +1)));
+        menu.Items.Add(MakeItem(PinDockMenuTheme.ItemLabel("<", "Move left"), async () => await MovePinAsync(pin.Id, -1)));
+        menu.Items.Add(MakeItem(PinDockMenuTheme.ItemLabel(">", "Move right"), async () => await MovePinAsync(pin.Id, +1)));
         menu.Items.Add(new Separator());
-        menu.Items.Add(MakeItem(UiGlyphs.Label(UiGlyphs.Delete, "Unpin", "x"), async () =>
+        menu.Items.Add(MakeItem(PinDockMenuTheme.ItemLabel("x", "Unpin"), async () =>
         {
             var set = await _store.DeleteAsync(pin.Id).ConfigureAwait(true);
             if (set != null) Render(set);
@@ -277,24 +291,115 @@ internal sealed class PinDockControl : Border
         menu.IsOpen = true;
     }
 
+    private static ContextMenu CreateMenu()
+    {
+        var menu = new ContextMenu
+        {
+            Background = MenuSurface,
+            Foreground = MenuText,
+            BorderBrush = MenuBorder,
+            BorderThickness = new Thickness(1),
+            FontFamily = MenuLabelFont,
+            Padding = new Thickness(4),
+            Template = MenuTemplate
+        };
+        menu.Resources[typeof(MenuItem)] = MenuItemStyle;
+        menu.Resources[typeof(Separator)] = MenuSeparatorStyle;
+        return menu;
+    }
+
     private static MenuItem MakeItem(string header, Action action)
     {
         var item = new MenuItem
         {
             Header = header,
-            FontFamily = UiGlyphs.HasGlyphFont()
-                ? UiGlyphs.GlyphFamily
-                : System.Windows.SystemFonts.MessageFontFamily
+            FontFamily = MenuLabelFont,
+            Foreground = MenuText,
+            Background = MenuSurface,
+            Style = MenuItemStyle
         };
-        // Header mixes glyph + text — use Fluent/MDL2 only for the glyph portion via default UI font stack.
-        if (UiGlyphs.HasGlyphFont())
-            item.FontFamily = new FontFamily($"Segoe UI, {UiGlyphs.FontFluent}, {UiGlyphs.FontMdl2}");
         item.Click += (_, _) =>
         {
             try { action(); }
             catch (Exception ex) { AppLog.Error($"pin menu {header}", ex); }
         };
         return item;
+    }
+
+    private static SolidColorBrush FreezeBrush((byte R, byte G, byte B) rgb)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(rgb.R, rgb.G, rgb.B));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static ControlTemplate CreateMenuTemplate()
+    {
+        var template = new ControlTemplate(typeof(ContextMenu));
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(WpfControl.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(WpfControl.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(WpfControl.BorderThicknessProperty));
+        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(WpfControl.PaddingProperty));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        border.SetValue(Border.SnapsToDevicePixelsProperty, true);
+
+        var items = new FrameworkElementFactory(typeof(ItemsPresenter));
+        items.SetValue(KeyboardNavigation.DirectionalNavigationProperty, KeyboardNavigationMode.Cycle);
+        border.AppendChild(items);
+        template.VisualTree = border;
+        return template;
+    }
+
+    private static Style CreateMenuItemStyle()
+    {
+        var style = new Style(typeof(MenuItem));
+        style.Setters.Add(new Setter(WpfControl.BackgroundProperty, MenuSurface));
+        style.Setters.Add(new Setter(WpfControl.ForegroundProperty, MenuText));
+        style.Setters.Add(new Setter(WpfControl.FontFamilyProperty, MenuLabelFont));
+        style.Setters.Add(new Setter(WpfControl.FontSizeProperty, 13.0));
+        style.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(12, 6, 16, 6)));
+        style.Setters.Add(new Setter(WpfControl.BorderThicknessProperty, new Thickness(0)));
+
+        var template = new ControlTemplate(typeof(MenuItem));
+        var border = new FrameworkElementFactory(typeof(Border), "Bd");
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(WpfControl.BackgroundProperty));
+        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(WpfControl.PaddingProperty));
+        border.SetValue(Border.SnapsToDevicePixelsProperty, true);
+
+        var header = new FrameworkElementFactory(typeof(ContentPresenter));
+        header.SetValue(ContentPresenter.ContentSourceProperty, "Header");
+        header.SetValue(ContentPresenter.RecognizesAccessKeyProperty, true);
+        header.SetValue(FrameworkElement.VerticalAlignmentProperty, WpfVerticalAlignment.Center);
+        header.SetValue(TextElement.ForegroundProperty, new TemplateBindingExtension(WpfControl.ForegroundProperty));
+        header.SetValue(TextElement.FontFamilyProperty, new TemplateBindingExtension(WpfControl.FontFamilyProperty));
+        border.AppendChild(header);
+        template.VisualTree = border;
+
+        var hover = new Trigger { Property = MenuItem.IsHighlightedProperty, Value = true };
+        hover.Setters.Add(new Setter(Border.BackgroundProperty, MenuHover) { TargetName = "Bd" });
+        hover.Setters.Add(new Setter(WpfControl.ForegroundProperty, MenuText));
+        template.Triggers.Add(hover);
+
+        style.Setters.Add(new Setter(WpfControl.TemplateProperty, template));
+        return style;
+    }
+
+    private static Style CreateSeparatorStyle()
+    {
+        var style = new Style(typeof(Separator));
+        style.Setters.Add(new Setter(WpfControl.BackgroundProperty, MenuMuted));
+        style.Setters.Add(new Setter(WpfControl.MarginProperty, new Thickness(8, 4, 8, 4)));
+        style.Setters.Add(new Setter(FrameworkElement.HeightProperty, 1.0));
+
+        var template = new ControlTemplate(typeof(Separator));
+        var line = new FrameworkElementFactory(typeof(Border));
+        line.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(WpfControl.BackgroundProperty));
+        line.SetValue(FrameworkElement.HeightProperty, 1.0);
+        line.SetValue(FrameworkElement.MarginProperty, new TemplateBindingExtension(WpfControl.MarginProperty));
+        template.VisualTree = line;
+        style.Setters.Add(new Setter(WpfControl.TemplateProperty, template));
+        return style;
     }
 
     private async Task MovePinAsync(string id, int delta)
