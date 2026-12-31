@@ -23,6 +23,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly WidgetRegistry _registry = new();
     private readonly MessageBus _bus = new();
     private readonly PinStore _pins;
+    private readonly QuickAddTaskService _quickAdd;
     private readonly HomeLayerController _home;
 
     private HashSet<string> _allowlist = new(StringComparer.OrdinalIgnoreCase);
@@ -53,6 +54,7 @@ internal sealed class TrayAppContext : ApplicationContext
         _dataHub = new DataHub(_api);
         _layouts = new LayoutService(_api);
         _pins = new PinStore(_api);
+        _quickAdd = new QuickAddTaskService(_api, _dataHub);
         _home = new HomeLayerController(
             _api,
             _layouts,
@@ -60,6 +62,7 @@ internal sealed class TrayAppContext : ApplicationContext
             _dataHub,
             _bus,
             _pins,
+            _quickAdd,
             _foreground,
             () =>
             {
@@ -180,6 +183,7 @@ internal sealed class TrayAppContext : ApplicationContext
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Cancel, "Exit home layer", "×"), null, (_, _) => _home.ExitHomeLayer());
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.OpenFolder, "Show Anchor", "▣"), null, (_, _) => _home.ShowWindowMode());
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Pin, "Pin current app", "*"), null, (_, _) => _ = _home.PinCurrentAppAsync());
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Add, "Quick add task", "+"), null, (_, _) => _home.OpenQuickAdd());
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Refresh, "Refresh status", "↻"), null, (_, _) => _ = SafePollStatusAsync("menu"));
             var auto2 = new ToolStripMenuItem(UiGlyphs.Tray(UiGlyphs.Settings, "Start with Windows", "⚙"))
             {

@@ -27,5 +27,6 @@
     <Compile Include="..\Anchor.Desktop\Core\LayoutWidgetEnsure.cs" Link="LayoutWidgetEnsure.cs" />
     <Compile Include="..\Anchor.Desktop\Core\MonitorDip.cs" Link="MonitorDip.cs" />
     <Compile Include="..\Anchor.Desktop\Core\WidgetPlaceholder.cs" Link="WidgetPlaceholder.cs" />
+    <Compile Include="..\Anchor.Desktop\Core\QuickAddTaskPolicy.cs" Link="QuickAddTaskPolicy.cs" />
   </ItemGroup>
 </Project>

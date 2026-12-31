@@ -52,6 +52,19 @@ internal sealed class DataHub : IAsyncDisposable
         });
     }
 
+    /// <summary>Poll a subscribed source now so widgets such as today_top3 refresh after a write.</summary>
+    public void RequestRefresh(string source)
+    {
+        SourceState? state;
+        lock (_gate)
+        {
+            if (!_sources.TryGetValue(source, out state))
+                return;
+        }
+
+        _ = PollOnceAsync(state);
+    }
+
     public void Suspend()
     {
         _suspended = true;

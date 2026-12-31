@@ -22,7 +22,10 @@ internal sealed class HomeLayerWindow : Window
     private readonly DataHub _dataHub;
     private readonly MessageBus _bus;
     private readonly PinStore _pins;
+    private readonly QuickAddTaskService? _quickAdd;
     private readonly DesktopAttacher _attacher = new();
+    private IDisposable? _quickAddEditSub;
+    private bool _quickAddEditing;
     private readonly DockPanel _root = new();
     private readonly Grid _grid = new();
     private readonly List<WidgetHostControl> _hosts = new();
@@ -58,13 +61,15 @@ internal sealed class HomeLayerWindow : Window
         WidgetRegistry registry,
         DataHub dataHub,
         MessageBus bus,
-        PinStore pins)
+        PinStore pins,
+        QuickAddTaskService? quickAdd = null)
     {
         _layouts = layouts;
         _registry = registry;
         _dataHub = dataHub;
         _bus = bus;
         _pins = pins;
+        _quickAdd = quickAdd;
         _dock = new PinDockControl(pins);
 
         Title = "Anchor Home";
@@ -105,6 +110,22 @@ internal sealed class HomeLayerWindow : Window
         _root.Children.Add(overlay);
         Content = _root;
 
+        _quickAddEditSub = _bus.Subscribe(QuickAddTaskPolicy.EditingTopic, payload =>
+        {
+            var editing = payload is true;
+            void Apply() => SetQuickAddEditing(editing);
+            if (Dispatcher.CheckAccess()) Apply();
+            else Dispatcher.BeginInvoke(Apply);
+        });
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape && _quickAddEditing)
+            {
+                _bus.Publish(QuickAddTaskPolicy.DismissTopic);
+                e.Handled = true;
+            }
+        };
+
         SourceInitialized += OnSourceInitialized;
         ContentRendered += (_, _) =>
         {
@@ -144,6 +165,9 @@ internal sealed class HomeLayerWindow : Window
     {
         if (msg == NativeMethods.WM_MOUSEACTIVATE)
         {
+            // Quick-add needs the keyboard. Other home clicks still must not steal focus.
+            if (_quickAddEditing)
+                return IntPtr.Zero;
             handled = true;
             return (IntPtr)NativeMethods.MA_NOACTIVATE;
         }
@@ -191,6 +215,7 @@ internal sealed class HomeLayerWindow : Window
             Hwnd = new WindowInteropHelper(this).EnsureHandle();
 
         var result = _attacher.Attach(Hwnd, mode, out _host);
+        RestoreQuickAddFocusIfNeeded();
         // Raised Win11 path is top-level HWND_BOTTOM (same z-order maintenance as F1).
         _bottomMode = result is DesktopAttacher.AttachResult.BottomWindow
                                    or DesktopAttacher.AttachResult.AttachedRaised
@@ -429,7 +454,7 @@ internal sealed class HomeLayerWindow : Window
 
         foreach (var p in placements.Where(p => p.Visible))
         {
-            var host = new WidgetHostControl(_registry, _dataHub, _bus)
+            var host = new WidgetHostControl(_registry, _dataHub, _bus, _quickAdd)
             {
                 Margin = new Thickness(gap / 2)
             };
@@ -481,9 +506,48 @@ internal sealed class HomeLayerWindow : Window
 
     private void ClearStatus() => _statusBanner.Visibility = Visibility.Collapsed;
 
+    private void SetQuickAddEditing(bool editing)
+    {
+        _quickAddEditing = editing;
+        if (Hwnd == IntPtr.Zero) return;
+
+        if (editing)
+        {
+            Focusable = true;
+            ShowActivated = true;
+            var ex = NativeMethods.GetWindowLongPtr(Hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
+            ex &= ~NativeMethods.WS_EX_NOACTIVATE;
+            ex &= ~NativeMethods.WS_EX_TOPMOST;
+            NativeMethods.SetWindowLongPtr(Hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)ex);
+            Topmost = false;
+            Activate();
+            // Stay at the desktop bottom; never rise over other windows.
+            if (_bottomMode)
+                NativeMethods.SetWindowPos(
+                    Hwnd, NativeMethods.HWND_BOTTOM, 0, 0, 0, 0,
+                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE);
+            return;
+        }
+
+        Focusable = false;
+        ShowActivated = false;
+        DesktopAttacher.ApplyNoActivateStyles(Hwnd);
+        Topmost = false;
+        if (_bottomMode && _monitor != null)
+            PlaceNativeOnWorkArea(_monitor);
+    }
+
+    private void RestoreQuickAddFocusIfNeeded()
+    {
+        if (_quickAddEditing)
+            SetQuickAddEditing(true);
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         _pollCts?.Cancel();
+        try { _quickAddEditSub?.Dispose(); } catch { /* ignore */ }
+        _quickAddEditSub = null;
         base.OnClosed(e);
     }
 }

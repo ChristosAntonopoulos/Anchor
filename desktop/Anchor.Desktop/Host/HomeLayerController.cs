@@ -22,6 +22,8 @@ internal sealed class HomeLayerController : IDisposable
     private readonly DataHub _dataHub;
     private readonly MessageBus _bus;
     private readonly PinStore _pins;
+    private readonly QuickAddTaskService _quickAdd;
+    private QuickAddTaskWindow? _quickAddWindow;
     private readonly ForegroundTracker _foreground;
     private readonly Func<string?> _foregroundProcessPath;
     private readonly ShellEvents _events = new();
@@ -59,6 +61,7 @@ internal sealed class HomeLayerController : IDisposable
         DataHub dataHub,
         MessageBus bus,
         PinStore pins,
+        QuickAddTaskService quickAdd,
         ForegroundTracker foreground,
         Func<string?> foregroundProcessPath,
         bool trayOnlyStart,
@@ -70,6 +73,7 @@ internal sealed class HomeLayerController : IDisposable
         _dataHub = dataHub;
         _bus = bus;
         _pins = pins;
+        _quickAdd = quickAdd;
         _foreground = foreground;
         _foregroundProcessPath = foregroundProcessPath;
         _trayOnlyStart = trayOnlyStart;
@@ -194,7 +198,7 @@ internal sealed class HomeLayerController : IDisposable
 
                 void Create()
                 {
-                    created = new HomeLayerWindow(_layouts, _registry, _dataHub, _bus, _pins);
+                    created = new HomeLayerWindow(_layouts, _registry, _dataHub, _bus, _pins, _quickAdd);
                     created.ExitHomeRequested += ExitHomeLayer;
                     created.ShownAndRendered += OnHomeShownAndRendered;
                     if (isPrimary)
@@ -334,7 +338,7 @@ internal sealed class HomeLayerController : IDisposable
             {
                 if (_shellWindow == null)
                 {
-                    _shellWindow = new ShellWindow(_layouts, _registry, _dataHub, _bus);
+                    _shellWindow = new ShellWindow(_layouts, _registry, _dataHub, _bus, _quickAdd);
                     _shellWindow.CloseToTrayRequested += () => AppLog.Info("Shell hidden to tray");
                     System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(_shellWindow);
                     _ = BootstrapShellAsync(_shellWindow);
@@ -396,6 +400,46 @@ internal sealed class HomeLayerController : IDisposable
     {
         _userExitedHome = false;
         _ = ShowConfiguredModeAsync();
+    }
+
+    /// <summary>
+    /// Open the same dismissible quick-add input used on home/window.
+    /// Tray-only uses a small non-TopMost window with that input.
+    /// </summary>
+    public void OpenQuickAdd()
+    {
+        try
+        {
+            void Open()
+            {
+                if (WindowModeVisible)
+                {
+                    _shellWindow?.Activate();
+                    _bus.Publish(QuickAddTaskPolicy.OpenTopic);
+                    return;
+                }
+
+                if (HomeVisible)
+                {
+                    _bus.Publish(QuickAddTaskPolicy.OpenTopic);
+                    return;
+                }
+
+                _quickAddWindow ??= new QuickAddTaskWindow(_quickAdd);
+                System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(_quickAddWindow);
+                _quickAddWindow.Topmost = false;
+                _quickAddWindow.ShowInput();
+            }
+
+            if (System.Windows.Application.Current?.Dispatcher.CheckAccess() == true)
+                Open();
+            else
+                System.Windows.Application.Current?.Dispatcher.Invoke(Open);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("OpenQuickAdd", ex);
+        }
     }
 
     public async Task PinCurrentAppAsync()
@@ -795,6 +839,12 @@ internal sealed class HomeLayerController : IDisposable
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         CloseHome();
         CloseWindowMode();
+        try
+        {
+            _quickAddWindow?.ForceClose();
+        }
+        catch { /* ignore */ }
+        _quickAddWindow = null;
         _events.Dispose();
     }
 }
