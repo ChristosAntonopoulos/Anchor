@@ -16,6 +16,7 @@ using POS.Core.Entities.Motivation;
 using POS.Core.Entities.Night;
 using POS.Core.Entities.LockScreen;
 using POS.Core.Entities.Notes;
+using POS.Core.Entities.Steps;
 using POS.Core.Entities.UrgeRescue;
 using POS.Core.Entities.Money;
 using POS.Core.Entities.Notifications;
@@ -194,6 +195,12 @@ public class MongoDbContext
 
     public IMongoCollection<LockScreenSettings> LockScreenSettings =>
         _database.GetCollection<LockScreenSettings>("lockScreenSettings");
+
+    public IMongoCollection<DailyStep> DailySteps =>
+        _database.GetCollection<DailyStep>("dailySteps");
+
+    public IMongoCollection<StepsSettings> StepsSettings =>
+        _database.GetCollection<StepsSettings>("stepsSettings");
 
     public IMongoCollection<UrgeRescueSettings> UrgeRescueSettings =>
         _database.GetCollection<UrgeRescueSettings>("urgeRescueSettings");

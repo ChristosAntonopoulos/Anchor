@@ -26,6 +26,7 @@ class POSForegroundService : Service() {
                 com.pos.mobile.phonelock.HardcoreLockApi.syncStatus(applicationContext)
                 com.pos.mobile.phonelock.DeviceGuardApi.sync(applicationContext)
                 com.pos.mobile.phonelock.PhoneLockWatchdog.heartbeat(applicationContext)
+                com.pos.mobile.steps.StepsApi.sync(applicationContext, force = false)
             }
             handler.postDelayed(this, 45_000L)
         }

@@ -2,6 +2,7 @@ package com.pos.mobile
 
 import android.content.Context
 import org.json.JSONObject
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -62,6 +63,49 @@ object PosApiClient {
                 throw IllegalStateException("GET $path returned HTTP $code")
             }
             JSONObject(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun postJson(context: Context, path: String, body: JSONObject, connectTimeoutMs: Int = 8_000, readTimeoutMs: Int = 8_000): JSONObject {
+        return sendJson(context, "POST", path, body, connectTimeoutMs, readTimeoutMs)
+    }
+
+    fun putJson(context: Context, path: String, body: JSONObject, connectTimeoutMs: Int = 8_000, readTimeoutMs: Int = 8_000): JSONObject {
+        return sendJson(context, "PUT", path, body, connectTimeoutMs, readTimeoutMs)
+    }
+
+    private fun sendJson(
+        context: Context,
+        method: String,
+        path: String,
+        body: JSONObject,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+    ): JSONObject {
+        val endpoint = "${apiBase(context).trimEnd('/')}/${path.trimStart('/')}"
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
+            val key = apiKey(context)
+            if (key.isNotBlank()) {
+                setRequestProperty("X-Anchor-Key", key)
+            }
+        }
+        return try {
+            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                throw IllegalStateException("$method $path returned HTTP $code")
+            }
+            JSONObject(text)
         } finally {
             connection.disconnect()
         }
