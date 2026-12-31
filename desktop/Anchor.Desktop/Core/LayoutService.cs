@@ -108,6 +108,8 @@ internal sealed class LayoutService
             { "instanceId": "schedule-1", "type": "today_schedule", "x": 0, "y": 3, "w": 10, "h": 4, "visible": true,
               "refreshSec": 60, "settings": {} },
             { "instanceId": "habits-1", "type": "today_habits", "x": 0, "y": 7, "w": 10, "h": 4, "visible": true,
+              "refreshSec": 60, "settings": {} },
+            { "instanceId": "mode-1", "type": "current_mode", "x": 0, "y": 11, "w": 10, "h": 4, "visible": true,
               "refreshSec": 60, "settings": {} }
           ]
         }

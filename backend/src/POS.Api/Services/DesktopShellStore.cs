@@ -232,6 +232,19 @@ public sealed class DesktopShellStore
                 properties = new { }
             },
             dataSources = new[] { "/api/discipline" }
+        },
+        new
+        {
+            type = "current_mode",
+            title = "Current mode",
+            minHostVersion = 1,
+            defaultSize = new { w = 10, h = 4 },
+            settingsSchema = new
+            {
+                type = "object",
+                properties = new { }
+            },
+            dataSources = new[] { "/api/today", "/api/schedule" }
         }
     };
 
@@ -271,6 +284,14 @@ public sealed class DesktopShellStore
               "instanceId": "habits-1",
               "type": "today_habits",
               "x": 0, "y": 7, "w": 10, "h": 4,
+              "visible": true,
+              "refreshSec": 60,
+              "settings": {}
+            },
+            {
+              "instanceId": "mode-1",
+              "type": "current_mode",
+              "x": 0, "y": 11, "w": 10, "h": 4,
               "visible": true,
               "refreshSec": 60,
               "settings": {}
@@ -388,11 +409,11 @@ public sealed class DesktopShellStore
     }
 
     /// <summary>
-    /// Adds today_schedule and today_habits when a saved layout is missing them.
+    /// Adds today_schedule, today_habits, and current_mode when a saved layout is missing them.
     /// Existing widgets keep their instance ids, positions, and settings.
     /// </summary>
     public static JsonElement EnsureMissingDesktopWidgets(JsonElement layout) =>
-        EnsureTodayHabitsWidget(EnsureTodayScheduleWidget(layout));
+        EnsureCurrentModeWidget(EnsureTodayHabitsWidget(EnsureTodayScheduleWidget(layout)));
 
     /// <summary>
     /// Adds today_schedule when a saved layout does not already include it.
@@ -407,6 +428,13 @@ public sealed class DesktopShellStore
     /// </summary>
     public static JsonElement EnsureTodayHabitsWidget(JsonElement layout) =>
         EnsureWidget(layout, "today_habits", "habits-1");
+
+    /// <summary>
+    /// Adds current_mode when a saved layout does not already include it.
+    /// Existing widgets keep their instance ids, positions, and settings.
+    /// </summary>
+    public static JsonElement EnsureCurrentModeWidget(JsonElement layout) =>
+        EnsureWidget(layout, "current_mode", "mode-1");
 
     private static JsonElement EnsureWidget(JsonElement layout, string typeName, string instanceId)
     {

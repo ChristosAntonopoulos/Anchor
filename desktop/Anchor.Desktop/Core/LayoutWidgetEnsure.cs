@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace Anchor.Desktop.Core;
 
 /// <summary>
-/// Surfaces today_schedule and today_habits on an existing layout without moving
-/// or removing the user's other widgets.
+/// Surfaces today_schedule, today_habits, and current_mode on an existing layout
+/// without moving or removing the user's other widgets.
 /// </summary>
 internal static class LayoutWidgetEnsure
 {
@@ -12,15 +12,20 @@ internal static class LayoutWidgetEnsure
     public const string TodayScheduleInstanceId = "schedule-1";
     public const string TodayHabitsType = "today_habits";
     public const string TodayHabitsInstanceId = "habits-1";
+    public const string CurrentModeType = "current_mode";
+    public const string CurrentModeInstanceId = "mode-1";
 
     public static JsonElement EnsureMissingHomeWidgets(JsonElement layout) =>
-        EnsureTodayHabits(EnsureTodaySchedule(layout));
+        EnsureCurrentMode(EnsureTodayHabits(EnsureTodaySchedule(layout)));
 
     public static JsonElement EnsureTodaySchedule(JsonElement layout) =>
         EnsureWidget(layout, TodayScheduleType, TodayScheduleInstanceId, defaultWidth: 10, defaultHeight: 4);
 
     public static JsonElement EnsureTodayHabits(JsonElement layout) =>
         EnsureWidget(layout, TodayHabitsType, TodayHabitsInstanceId, defaultWidth: 10, defaultHeight: 4);
+
+    public static JsonElement EnsureCurrentMode(JsonElement layout) =>
+        EnsureWidget(layout, CurrentModeType, CurrentModeInstanceId, defaultWidth: 10, defaultHeight: 4);
 
     private static JsonElement EnsureWidget(
         JsonElement layout,
