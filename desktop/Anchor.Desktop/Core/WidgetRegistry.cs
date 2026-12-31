@@ -13,6 +13,7 @@ internal sealed class WidgetRegistry
         Register("today_top3", () => new TodayTop3Widget());
         Register(LayoutWidgetEnsure.TodayScheduleType, () => new TodayScheduleWidget());
         Register(LayoutWidgetEnsure.TodayHabitsType, () => new TodayHabitsWidget());
+        Register(LayoutWidgetEnsure.CurrentModeType, () => new CurrentModeWidget());
     }
 
     public void Register(string type, WidgetFactory factory) => _factories[type] = factory;
