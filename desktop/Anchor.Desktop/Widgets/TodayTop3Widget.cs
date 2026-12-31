@@ -5,6 +5,7 @@ using System.Windows.Media;
 using Color = System.Windows.Media.Color;
 using FontFamily = System.Windows.Media.FontFamily;
 using Orientation = System.Windows.Controls.Orientation;
+using Anchor.Desktop.Core;
 using Anchor.Desktop.Sdk;
 
 namespace Anchor.Desktop.Widgets;
@@ -15,6 +16,7 @@ internal sealed class TodayTop3Widget : IWidget
     private StackPanel? _list;
     private TextBlock? _status;
     private IDisposable? _sub;
+    private bool _received;
 
     public WidgetManifest Manifest { get; } = new(
         "today_top3", "Today top 3", "1.0.0", (6, 3), (3, 2),
@@ -54,6 +56,7 @@ internal sealed class TodayTop3Widget : IWidget
         root.Children.Add(_status);
 
         _list = new StackPanel();
+        _list.Children.Add(Muted(WidgetPlaceholder.Loading));
         root.Children.Add(_list);
 
         _sub = context.DataHub.Subscribe("/api/Tasks/today", Manifest.DefaultRefreshSec ?? 120, OnData);
@@ -85,22 +88,29 @@ internal sealed class TodayTop3Widget : IWidget
                 }
             }
 
-            if (data == null)
+            _received = true;
+            var items = new List<(string Title, int Rank, bool Done)>();
+            if (data != null)
             {
-                list.Children.Add(Muted("No tasks"));
-                return;
+                if (data.Value.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var el in data.Value.EnumerateArray())
+                        TryAdd(el, items);
+                }
+                else if (JsonUtil.IsObject(data.Value) && JsonUtil.TryArray(data.Value, "items", out var arr))
+                {
+                    foreach (var el in arr.EnumerateArray())
+                        TryAdd(el, items);
+                }
             }
 
-            var items = new List<(string Title, int Rank, bool Done)>();
-            if (data.Value.ValueKind == JsonValueKind.Array)
+            var emptyCopy = data == null ? "No tasks" : "No focus tasks";
+            var placeholder = WidgetPlaceholder.ForBody(
+                _received, data != null, offline, items.Count == 0, emptyCopy);
+            if (placeholder != null)
             {
-                foreach (var el in data.Value.EnumerateArray())
-                    TryAdd(el, items);
-            }
-            else if (JsonUtil.IsObject(data.Value) && JsonUtil.TryArray(data.Value, "items", out var arr))
-            {
-                foreach (var el in arr.EnumerateArray())
-                    TryAdd(el, items);
+                list.Children.Add(Muted(placeholder));
+                return;
             }
 
             foreach (var item in items.OrderBy(i => i.Rank).Take(3))
@@ -127,9 +137,6 @@ internal sealed class TodayTop3Widget : IWidget
                 row.Children.Add(title);
                 list.Children.Add(row);
             }
-
-            if (items.Count == 0)
-                list.Children.Add(Muted("No focus tasks"));
         }
 
         if (list.Dispatcher.CheckAccess()) Apply();

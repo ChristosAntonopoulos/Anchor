@@ -20,6 +20,7 @@ internal sealed class TodayScheduleWidget : IWidget
     private JsonElement? _schedule;
     private JsonElement? _today;
     private bool _scheduleOffline;
+    private bool _scheduleReceived;
 
     public WidgetManifest Manifest { get; } = new(
         LayoutWidgetEnsure.TodayScheduleType, "Today's schedule", "1.0.0", (10, 4), (4, 2),
@@ -58,6 +59,7 @@ internal sealed class TodayScheduleWidget : IWidget
         root.Children.Add(_status);
 
         _list = new StackPanel();
+        _list.Children.Add(Muted(WidgetPlaceholder.Loading));
         var scroll = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -76,6 +78,7 @@ internal sealed class TodayScheduleWidget : IWidget
     {
         _schedule = data;
         _scheduleOffline = offline;
+        _scheduleReceived = true;
         Render();
     }
 
@@ -114,9 +117,12 @@ internal sealed class TodayScheduleWidget : IWidget
 
             var blocks = TodayScheduleParser.ParseSchedule(_schedule);
             var current = TodayScheduleParser.ParseCurrentBlock(_today);
-            if (blocks.Count == 0)
+            var emptyCopy = _schedule == null ? "No schedule" : "No schedule blocks";
+            var placeholder = WidgetPlaceholder.ForBody(
+                _scheduleReceived, _schedule != null, offline, blocks.Count == 0, emptyCopy);
+            if (placeholder != null)
             {
-                list.Children.Add(Muted(_schedule == null ? "No schedule" : "No schedule blocks"));
+                list.Children.Add(Muted(placeholder));
                 return;
             }
 

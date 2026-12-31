@@ -25,5 +25,6 @@
     <Compile Include="..\Anchor.Desktop\Core\CurrentModeParser.cs" Link="CurrentModeParser.cs" />
     <Compile Include="..\Anchor.Desktop\Core\LayoutWidgetEnsure.cs" Link="LayoutWidgetEnsure.cs" />
     <Compile Include="..\Anchor.Desktop\Core\MonitorDip.cs" Link="MonitorDip.cs" />
+    <Compile Include="..\Anchor.Desktop\Core\WidgetPlaceholder.cs" Link="WidgetPlaceholder.cs" />
   </ItemGroup>
 </Project>

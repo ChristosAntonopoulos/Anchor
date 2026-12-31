@@ -20,6 +20,7 @@ internal sealed class CurrentModeWidget : IWidget
     private JsonElement? _today;
     private JsonElement? _schedule;
     private bool _todayOffline;
+    private bool _todayReceived;
     private IWidgetContext? _ctx;
 
     public WidgetManifest Manifest { get; } = new(
@@ -60,6 +61,7 @@ internal sealed class CurrentModeWidget : IWidget
         root.Children.Add(_status);
 
         _body = new StackPanel();
+        _body.Children.Add(Muted(WidgetPlaceholder.Loading));
         root.Children.Add(_body);
 
         var refresh = Manifest.DefaultRefreshSec ?? 60;
@@ -72,6 +74,7 @@ internal sealed class CurrentModeWidget : IWidget
     {
         _today = data;
         _todayOffline = offline;
+        _todayReceived = true;
         Render();
     }
 
@@ -110,15 +113,18 @@ internal sealed class CurrentModeWidget : IWidget
             var current = CurrentModeParser.ParseCurrent(_today);
             var now = _ctx?.Now.TimeOfDay;
             var next = CurrentModeParser.ParseNext(_schedule, current, now);
+            var placeholder = WidgetPlaceholder.ForBody(
+                _todayReceived, _today != null, _todayOffline, current is null, "No current block");
+            if (placeholder != null)
+            {
+                body.Children.Add(Muted(placeholder));
+                if (placeholder == "No current block" && next is { } upcomingEmpty)
+                    body.Children.Add(NextRow(upcomingEmpty));
+                return;
+            }
 
             if (current is { } mode)
-            {
                 body.Children.Add(CurrentCard(mode));
-            }
-            else
-            {
-                body.Children.Add(Muted("No current block"));
-            }
 
             if (next is { } upcoming)
                 body.Children.Add(NextRow(upcoming));
