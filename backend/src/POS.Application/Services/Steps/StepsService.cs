@@ -69,7 +69,10 @@ public class StepsService
         var (fromDate, toDate) = StepsRules.NormalizeRange(from, to, today);
         var settings = await GetOrCreateSettingsAsync(uid, ct);
         var stored = await _context.DailySteps
-            .Find(d => d.UserId == uid && d.LocalDate >= fromDate && d.LocalDate <= toDate)
+            .Find(Builders<DailyStep>.Filter.And(
+                Builders<DailyStep>.Filter.Eq(d => d.UserId, uid),
+                Builders<DailyStep>.Filter.Gte(d => d.LocalDate, fromDate),
+                Builders<DailyStep>.Filter.Lte(d => d.LocalDate, toDate)))
             .ToListAsync(ct);
         var byDate = stored.ToDictionary(d => d.LocalDate, StringComparer.Ordinal);
         var items = StepsRules.DatesInclusive(fromDate, toDate).Select(date =>
