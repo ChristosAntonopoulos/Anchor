@@ -28,5 +28,6 @@
     <Compile Include="..\Anchor.Desktop\Core\MonitorDip.cs" Link="MonitorDip.cs" />
     <Compile Include="..\Anchor.Desktop\Core\WidgetPlaceholder.cs" Link="WidgetPlaceholder.cs" />
     <Compile Include="..\Anchor.Desktop\Core\QuickAddTaskPolicy.cs" Link="QuickAddTaskPolicy.cs" />
+    <Compile Include="..\Anchor.Desktop\Launcher\PinDockMenuTheme.cs" Link="PinDockMenuTheme.cs" />
   </ItemGroup>
 </Project>
