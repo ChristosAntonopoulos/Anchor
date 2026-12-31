@@ -33,7 +33,8 @@ internal sealed class HomeLayerController : IDisposable
     private readonly List<HomeLayerWindow> _homes = new();
     private HomeLayerWindow? PrimaryHome => _homes.FirstOrDefault();
     private ShellWindow? _shellWindow;
-    private bool _noHomeCli;
+    private bool _trayOnlyStart;
+    private string _trayOnlyStartReason = "--no-home";
     private bool _disposed;
     private bool _userExitedHome;
     private int _startupDelaySec = 2;
@@ -60,7 +61,8 @@ internal sealed class HomeLayerController : IDisposable
         PinStore pins,
         ForegroundTracker foreground,
         Func<string?> foregroundProcessPath,
-        bool noHomeCli)
+        bool trayOnlyStart,
+        string? trayOnlyStartReason = null)
     {
         _api = api;
         _layouts = layouts;
@@ -70,7 +72,9 @@ internal sealed class HomeLayerController : IDisposable
         _pins = pins;
         _foreground = foreground;
         _foregroundProcessPath = foregroundProcessPath;
-        _noHomeCli = noHomeCli;
+        _trayOnlyStart = trayOnlyStart;
+        if (!string.IsNullOrWhiteSpace(trayOnlyStartReason))
+            _trayOnlyStartReason = trayOnlyStartReason!;
 
         _events.TaskbarCreated += () => _ = OnTaskbarCreatedAsync();
         _events.DisplayChanged += () => SafeDispatch(RepositionMonitors);
@@ -116,7 +120,7 @@ internal sealed class HomeLayerController : IDisposable
 
     private bool ShouldStayTrayOnly(out string reason)
     {
-        if (_noHomeCli) { reason = "--no-home"; return true; }
+        if (_trayOnlyStart) { reason = _trayOnlyStartReason; return true; }
         if (File.Exists(HomeOffPath)) { reason = "home.off"; return true; }
         if (!_homeEnabled) { reason = "shell-config homeLayer.enabled=false"; return true; }
         if (_userExitedHome) { reason = "user exited"; return true; }
@@ -466,7 +470,7 @@ internal sealed class HomeLayerController : IDisposable
                 return;
             }
 
-            if (_homeEnabled && !wasEnabled && !_userExitedHome && !File.Exists(HomeOffPath) && !_noHomeCli)
+            if (_homeEnabled && !wasEnabled && !_userExitedHome && !File.Exists(HomeOffPath) && !_trayOnlyStart)
             {
                 _ = ShowConfiguredModeAsync();
                 return;
@@ -594,7 +598,7 @@ internal sealed class HomeLayerController : IDisposable
         try
         {
             await Task.Delay(1500).ConfigureAwait(true);
-            if (_userExitedHome || !_homeEnabled || _noHomeCli || File.Exists(HomeOffPath))
+            if (_userExitedHome || !_homeEnabled || _trayOnlyStart || File.Exists(HomeOffPath))
                 return;
             if (PrimaryHome == null || !NativeMethods.IsWindow(PrimaryHome.Hwnd))
             {
