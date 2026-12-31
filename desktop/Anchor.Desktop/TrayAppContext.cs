@@ -43,6 +43,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly System.Windows.Forms.Timer _pollRetryTimer = new() { Interval = 3_000 };
     private EmergencyExitHotkey? _emergencyExit;
     private int _emergencyExitStarted;
+    private HangWatchdog? _hangWatchdog;
 
     public TrayAppContext()
     {
@@ -92,6 +93,8 @@ internal sealed class TrayAppContext : ApplicationContext
         _tray.ContextMenuStrip = BuildMenu();
         _tray.DoubleClick += (_, _) => _home.ShowHomeFromTray();
         _emergencyExit = new EmergencyExitHotkey(EmergencyExitNow);
+        _hangWatchdog = new HangWatchdog();
+        _hangWatchdog.Start();
 
         _foreground.SyncContext = SynchronizationContext.Current;
         _foreground.Start();
@@ -226,6 +229,9 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private void OnSecond()
     {
+        try { _hangWatchdog?.Pulse(); }
+        catch (Exception ex) { AppLog.Error("HangWatchdog.Pulse", ex); }
+
         var now = DateTime.UtcNow;
         var delta = (now - _lastSampleUtc).TotalSeconds;
         _lastSampleUtc = now;
@@ -607,6 +613,9 @@ internal sealed class TrayAppContext : ApplicationContext
         try { _emergencyExit?.Dispose(); }
         catch (Exception ex) { AppLog.Error("emergency hotkey dispose", ex); }
         _emergencyExit = null;
+        try { _hangWatchdog?.Dispose(); }
+        catch (Exception ex) { AppLog.Error("hang watchdog dispose", ex); }
+        _hangWatchdog = null;
         _foreground.Dispose();
         _overlay.Close();
         _tray.Visible = false;
