@@ -47,4 +47,41 @@ internal static class PcSafety
         var chord = modifiers & (ModAlt | ModControl | ModShift | ModWin);
         return chord == (ModAlt | ModControl | ModShift);
     }
+
+    public const string SafeCliFlag = "--safe";
+    public const string NoHomeCliFlag = "--no-home";
+
+    /// <summary>GetAsyncKeyState high bit: key is currently down. Not a keyboard hook.</summary>
+    public static bool IsShiftKeyStateDown(short asyncKeyState) => (asyncKeyState & 0x8000) != 0;
+
+    public static bool HasCliFlag(IEnumerable<string>? args, string flag)
+    {
+        if (args == null || string.IsNullOrWhiteSpace(flag)) return false;
+        foreach (var arg in args)
+        {
+            if (string.Equals(arg, flag, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    public static bool HasNoHomeCli(IEnumerable<string>? args) => HasCliFlag(args, NoHomeCliFlag);
+
+    public static bool HasSafeCli(IEnumerable<string>? args) => HasCliFlag(args, SafeCliFlag);
+
+    /// <summary>
+    /// Tray-only start: skip auto home layer / window mode so Windows stays usable.
+    /// --no-home, --safe, or Shift held at launch. Does not persist home.off.
+    /// </summary>
+    public static bool ShouldStartTrayOnly(bool noHomeCli, bool safeCli, bool shiftHeld)
+        => noHomeCli || safeCli || shiftHeld;
+
+    public static string TrayOnlyStartReason(bool noHomeCli, bool safeCli, bool shiftHeld)
+    {
+        if (noHomeCli) return NoHomeCliFlag;
+        if (safeCli) return SafeCliFlag;
+        if (shiftHeld) return "Shift";
+        return "";
+    }
 }

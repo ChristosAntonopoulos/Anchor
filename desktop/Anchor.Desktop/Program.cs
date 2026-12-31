@@ -9,10 +9,26 @@ internal static class Program
     /// <summary>Set when argv contains --no-home (tray-only kill switch).</summary>
     public static bool NoHome { get; private set; }
 
+    /// <summary>Set when argv contains --safe (tray-only safe-mode start).</summary>
+    public static bool SafeCli { get; private set; }
+
+    /// <summary>Set when Shift is held at launch (tray-only safe-mode start).</summary>
+    public static bool ShiftHeldAtStart { get; private set; }
+
+    /// <summary>--no-home, --safe, or Shift: do not auto-show the home layer.</summary>
+    public static bool TrayOnlyStart { get; private set; }
+
+    /// <summary>Why this process started tray-only, or empty when home may attach.</summary>
+    public static string TrayOnlyStartReason { get; private set; } = "";
+
     [STAThread]
     private static void Main(string[] args)
     {
-        NoHome = args.Any(a => string.Equals(a, "--no-home", StringComparison.OrdinalIgnoreCase));
+        NoHome = PcSafety.HasNoHomeCli(args);
+        SafeCli = PcSafety.HasSafeCli(args);
+        ShiftHeldAtStart = IsShiftHeldAtStart();
+        TrayOnlyStart = PcSafety.ShouldStartTrayOnly(NoHome, SafeCli, ShiftHeldAtStart);
+        TrayOnlyStartReason = PcSafety.TrayOnlyStartReason(NoHome, SafeCli, ShiftHeldAtStart);
 
         using var mutex = new Mutex(true, MutexName, out var created);
         if (!created)
@@ -71,6 +87,23 @@ internal static class Program
         {
             try { wpfApp.Shutdown(); }
             catch { /* ignore */ }
+        }
+    }
+
+    /// <summary>
+    /// One GetAsyncKeyState sample at process start. Not a hook; other input is not captured.
+    /// </summary>
+    private static bool IsShiftHeldAtStart()
+    {
+        try
+        {
+            return PcSafety.IsShiftKeyStateDown(NativeMethods.GetAsyncKeyState(NativeMethods.VK_SHIFT))
+                || PcSafety.IsShiftKeyStateDown(NativeMethods.GetAsyncKeyState(NativeMethods.VK_LSHIFT))
+                || PcSafety.IsShiftKeyStateDown(NativeMethods.GetAsyncKeyState(NativeMethods.VK_RSHIFT));
+        }
+        catch
+        {
+            return false;
         }
     }
 }

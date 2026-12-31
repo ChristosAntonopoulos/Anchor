@@ -52,6 +52,9 @@ internal static class NativeMethods
 
     public const int SW_SHOWNOACTIVATE = 4;
     public const int MONITOR_DEFAULTTONEAREST = 2;
+    public const int VK_SHIFT = 0x10;
+    public const int VK_LSHIFT = 0xA0;
+    public const int VK_RSHIFT = 0xA1;
 
     public delegate void WinEventDelegate(
         IntPtr hWinEventHook,
@@ -223,6 +226,9 @@ internal static class NativeMethods
     public static readonly IntPtr HWND_BOTTOM = new(1);
     /// <summary>Message-only parent. Never shown, never covers the desktop.</summary>
     public static readonly IntPtr HWND_MESSAGE = new(-3);
+
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vKey);
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);

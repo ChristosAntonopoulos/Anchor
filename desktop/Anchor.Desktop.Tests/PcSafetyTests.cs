@@ -103,4 +103,48 @@ public class PcSafetyTests
             shouldBlock: true,
             userDismissed: false));
     }
+
+    [Fact]
+    public void Safe_cli_flag_is_case_insensitive_and_distinct_from_no_home()
+    {
+        Assert.True(PcSafety.HasSafeCli(new[] { "--safe" }));
+        Assert.True(PcSafety.HasSafeCli(new[] { "--SAFE" }));
+        Assert.False(PcSafety.HasSafeCli(new[] { "--no-home" }));
+        Assert.False(PcSafety.HasSafeCli(new[] { "-safe" }));
+        Assert.False(PcSafety.HasSafeCli(null));
+        Assert.True(PcSafety.HasNoHomeCli(new[] { "--no-home" }));
+        Assert.False(PcSafety.HasNoHomeCli(new[] { "--safe" }));
+    }
+
+    [Fact]
+    public void Shift_key_state_high_bit_means_held()
+    {
+        Assert.True(PcSafety.IsShiftKeyStateDown(unchecked((short)0x8000)));
+        Assert.True(PcSafety.IsShiftKeyStateDown(unchecked((short)0x8001)));
+        Assert.False(PcSafety.IsShiftKeyStateDown(0));
+        Assert.False(PcSafety.IsShiftKeyStateDown(1));
+    }
+
+    [Fact]
+    public void Tray_only_start_when_no_home_safe_or_shift()
+    {
+        Assert.True(PcSafety.ShouldStartTrayOnly(noHomeCli: true, safeCli: false, shiftHeld: false));
+        Assert.True(PcSafety.ShouldStartTrayOnly(noHomeCli: false, safeCli: true, shiftHeld: false));
+        Assert.True(PcSafety.ShouldStartTrayOnly(noHomeCli: false, safeCli: false, shiftHeld: true));
+        Assert.False(PcSafety.ShouldStartTrayOnly(noHomeCli: false, safeCli: false, shiftHeld: false));
+        Assert.Equal("--no-home", PcSafety.TrayOnlyStartReason(true, true, true));
+        Assert.Equal("--safe", PcSafety.TrayOnlyStartReason(false, true, true));
+        Assert.Equal("Shift", PcSafety.TrayOnlyStartReason(false, false, true));
+        Assert.Equal("", PcSafety.TrayOnlyStartReason(false, false, false));
+    }
+
+    [Fact]
+    public void Lock_overlay_stays_opt_in_after_safe_mode_is_added()
+    {
+        Assert.False(PcSafety.MayShowLockOverlay(
+            desktopLockEnforcement: false,
+            statusOk: true,
+            shouldBlock: true,
+            userDismissed: false));
+    }
 }

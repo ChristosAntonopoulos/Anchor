@@ -65,7 +65,8 @@ internal sealed class TrayAppContext : ApplicationContext
                 if (_foreground.CurrentPid <= 0) return null;
                 return AppLauncher.GetProcessImagePath(_foreground.CurrentPid);
             },
-            Program.NoHome);
+            Program.TrayOnlyStart,
+            Program.TrayOnlyStartReason);
 
         // Autostart only when config says true — never re-add Run key when false.
         if (_config.Autostart)
