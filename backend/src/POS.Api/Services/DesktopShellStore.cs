@@ -35,10 +35,22 @@ public sealed class DesktopShellStore
 
         var json = doc!["payload"].AsString;
         using var parsed = JsonDocument.Parse(json);
+        var layout = parsed.RootElement.Clone();
         var etag = doc.GetValue("etag", "").AsString;
         if (string.IsNullOrEmpty(etag))
             etag = $"W/\"{doc.GetValue("revision", 0).ToInt32()}\"";
-        return (parsed.RootElement.Clone(), etag);
+
+        var ensured = EnsureTodayScheduleWidget(layout);
+        if (!LayoutsEqual(layout, ensured))
+        {
+            var revision = doc.GetValue("revision", 0).ToInt32();
+            var put = await PutLayoutAsync(userId, ensured, expectedRevision: revision, ct);
+            if (put != null)
+                return put.Value;
+            return (ensured, etag);
+        }
+
+        return (layout, etag);
     }
 
     public async Task<(JsonElement Layout, string ETag)?> PutLayoutAsync(
@@ -194,6 +206,19 @@ public sealed class DesktopShellStore
                 properties = new { }
             },
             dataSources = new[] { "/api/Tasks/today" }
+        },
+        new
+        {
+            type = "today_schedule",
+            title = "Today's schedule",
+            minHostVersion = 1,
+            defaultSize = new { w = 10, h = 4 },
+            settingsSchema = new
+            {
+                type = "object",
+                properties = new { }
+            },
+            dataSources = new[] { "/api/schedule", "/api/today" }
         }
     };
 
@@ -219,6 +244,14 @@ public sealed class DesktopShellStore
               "x": 4, "y": 0, "w": 6, "h": 3,
               "visible": true,
               "refreshSec": 120,
+              "settings": {}
+            },
+            {
+              "instanceId": "schedule-1",
+              "type": "today_schedule",
+              "x": 0, "y": 3, "w": 10, "h": 4,
+              "visible": true,
+              "refreshSec": 60,
               "settings": {}
             }
           ]
@@ -332,6 +365,85 @@ public sealed class DesktopShellStore
         if (!el.TryGetProperty(name, out var p) || p.ValueKind != JsonValueKind.String) return null;
         return p.GetString();
     }
+
+    /// <summary>
+    /// Adds today_schedule when a saved layout does not already include it.
+    /// Existing widgets keep their instance ids, positions, and settings.
+    /// </summary>
+    public static JsonElement EnsureTodayScheduleWidget(JsonElement layout)
+    {
+        if (layout.ValueKind != JsonValueKind.Object)
+            return layout.Clone();
+
+        var existing = new List<JsonElement>();
+        var hasSchedule = false;
+        var maxBottom = 0;
+        var columns = 12;
+
+        if (layout.TryGetProperty("grid", out var grid)
+            && grid.ValueKind == JsonValueKind.Object
+            && grid.TryGetProperty("columns", out var cols)
+            && cols.TryGetInt32(out var cv))
+            columns = Math.Max(1, cv);
+
+        if (layout.TryGetProperty("widgets", out var widgets) && widgets.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var w in widgets.EnumerateArray())
+            {
+                existing.Add(w.Clone());
+                if (w.ValueKind != JsonValueKind.Object) continue;
+                if (w.TryGetProperty("type", out var type)
+                    && type.ValueKind == JsonValueKind.String
+                    && string.Equals(type.GetString(), "today_schedule", StringComparison.OrdinalIgnoreCase))
+                    hasSchedule = true;
+                var y = w.TryGetProperty("y", out var ye) && ye.TryGetInt32(out var yv) ? yv : 0;
+                var h = w.TryGetProperty("h", out var he) && he.TryGetInt32(out var hv) ? Math.Max(1, hv) : 1;
+                maxBottom = Math.Max(maxBottom, Math.Max(0, y) + h);
+            }
+        }
+
+        if (hasSchedule)
+            return layout.Clone();
+
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            foreach (var prop in layout.EnumerateObject())
+            {
+                if (prop.NameEquals("widgets")) continue;
+                prop.WriteTo(writer);
+            }
+
+            writer.WritePropertyName("widgets");
+            writer.WriteStartArray();
+            foreach (var w in existing)
+                w.WriteTo(writer);
+
+            writer.WriteStartObject();
+            writer.WriteString("instanceId", "schedule-1");
+            writer.WriteString("type", "today_schedule");
+            writer.WriteNumber("x", 0);
+            writer.WriteNumber("y", maxBottom);
+            writer.WriteNumber("w", Math.Min(10, columns));
+            writer.WriteNumber("h", 4);
+            writer.WriteBoolean("visible", true);
+            writer.WriteNumber("refreshSec", 60);
+            writer.WritePropertyName("settings");
+            writer.WriteStartObject();
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+
+        using var doc = JsonDocument.Parse(stream.ToArray());
+        return doc.RootElement.Clone();
+    }
+
+    private static bool LayoutsEqual(JsonElement a, JsonElement b) =>
+        string.Equals(a.GetRawText(), b.GetRawText(), StringComparison.Ordinal);
 
     private IMongoCollection<BsonDocument> Layouts() => _database.GetCollection<BsonDocument>(LayoutCollection);
     private IMongoCollection<BsonDocument> Configs() => _database.GetCollection<BsonDocument>(ConfigCollection);

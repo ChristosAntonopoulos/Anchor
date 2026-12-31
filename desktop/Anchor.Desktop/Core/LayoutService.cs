@@ -26,19 +26,21 @@ internal sealed class LayoutService
 
         if (body != null && JsonUtil.IsObject(body.Value))
         {
-            _layout = body;
+            var ensured = LayoutWidgetEnsure.EnsureTodaySchedule(body.Value);
+            _layout = ensured;
             _etag = etag;
             if (JsonUtil.TryInt(body.Value, "revision", out var rev))
                 _revision = rev;
-            TryWriteCache(body.Value.GetRawText());
-            return body.Value;
+            TryWriteCache(ensured.GetRawText());
+            return ensured;
         }
 
         var cached = TryReadCache();
         if (cached != null)
         {
-            _layout = cached;
-            return cached.Value;
+            var ensuredCache = LayoutWidgetEnsure.EnsureTodaySchedule(cached.Value);
+            _layout = ensuredCache;
+            return ensuredCache;
         }
 
         var builtIn = BuiltInMinimal();
@@ -102,7 +104,9 @@ internal sealed class LayoutService
             { "instanceId": "clock-1", "type": "clock", "x": 0, "y": 0, "w": 4, "h": 2, "visible": true,
               "settings": { "format24h": true, "showDate": true } },
             { "instanceId": "today-1", "type": "today_top3", "x": 4, "y": 0, "w": 6, "h": 3, "visible": true,
-              "refreshSec": 120, "settings": {} }
+              "refreshSec": 120, "settings": {} },
+            { "instanceId": "schedule-1", "type": "today_schedule", "x": 0, "y": 3, "w": 10, "h": 4, "visible": true,
+              "refreshSec": 60, "settings": {} }
           ]
         }
         """;
