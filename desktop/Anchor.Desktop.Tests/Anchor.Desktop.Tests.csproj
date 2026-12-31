@@ -18,5 +18,8 @@
   <!-- Policy is UI-free so Linux CI can run it without WinForms/WPF. -->
   <ItemGroup>
     <Compile Include="..\Anchor.Desktop\PcSafety.cs" Link="PcSafety.cs" />
+    <Compile Include="..\Anchor.Desktop\JsonUtil.cs" Link="JsonUtil.cs" />
+    <Compile Include="..\Anchor.Desktop\Core\TodayScheduleParser.cs" Link="TodayScheduleParser.cs" />
+    <Compile Include="..\Anchor.Desktop\Core\LayoutWidgetEnsure.cs" Link="LayoutWidgetEnsure.cs" />
   </ItemGroup>
 </Project>
