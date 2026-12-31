@@ -61,7 +61,7 @@ internal sealed class OverlayForm : Form
         _hint.TextAlign = ContentAlignment.MiddleCenter;
         _hint.Font = new Font("Segoe UI", 12, FontStyle.Regular);
         _hint.ForeColor = Color.FromArgb(160, 170, 185);
-        _hint.Text = "Esc or Dismiss returns to Windows immediately. Tray → Exit ends the app.";
+        _hint.Text = "Esc or Dismiss returns to Windows immediately. Ctrl+Alt+Shift+Q exits Anchor.";
 
         _status.AutoSize = false;
         _status.TextAlign = ContentAlignment.MiddleCenter;

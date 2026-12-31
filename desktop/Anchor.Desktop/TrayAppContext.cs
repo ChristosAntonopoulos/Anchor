@@ -41,6 +41,8 @@ internal sealed class TrayAppContext : ApplicationContext
     private bool _statusOk;
     private bool _overlayUserDismissed;
     private readonly System.Windows.Forms.Timer _pollRetryTimer = new() { Interval = 3_000 };
+    private EmergencyExitHotkey? _emergencyExit;
+    private int _emergencyExitStarted;
 
     public TrayAppContext()
     {
@@ -88,6 +90,7 @@ internal sealed class TrayAppContext : ApplicationContext
         };
         _tray.ContextMenuStrip = BuildMenu();
         _tray.DoubleClick += (_, _) => _home.ShowHomeFromTray();
+        _emergencyExit = new EmergencyExitHotkey(EmergencyExitNow);
 
         _foreground.SyncContext = SynchronizationContext.Current;
         _foreground.Start();
@@ -200,7 +203,7 @@ internal sealed class TrayAppContext : ApplicationContext
                     EvaluateOverlay();
             };
             menu.Items.Add(lockOptIn);
-            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.PowerButton, "Exit", "⏻"), null, (_, _) => ExitThread());
+            menu.Items.Add(UiGlyphs.Tray(UiGlyphs.PowerButton, "Exit  (Ctrl+Alt+Shift+Q)", "⏻"), null, (_, _) => ExitThread());
             TryApplyTrayMenuGlyphFont(menu);
         };
         return menu;
@@ -577,12 +580,44 @@ internal sealed class TrayAppContext : ApplicationContext
         _tray.Text = _traySummary.Length <= 63 ? _traySummary : _traySummary[..63];
     }
 
+    /// <summary>
+    /// Ctrl+Alt+Shift+Q: hide any cover immediately and end the process.
+    /// A 1.5s failsafe still exits if graceful shutdown hangs.
+    /// </summary>
+    private void EmergencyExitNow()
+    {
+        if (Interlocked.Exchange(ref _emergencyExitStarted, 1) != 0) return;
+
+        AppLog.Info("Ctrl+Alt+Shift+Q — closing Anchor Desktop immediately");
+        try { HideOverlaySafe(); } catch { /* ignore */ }
+        try { _overlay.Hide(); } catch { /* ignore */ }
+        try { _home.ExitHomeLayer(); } catch { /* ignore */ }
+
+        _ = Task.Run(async () =>
+        {
+            try { await Task.Delay(1500).ConfigureAwait(false); }
+            catch { /* ignore */ }
+            try { Environment.Exit(0); }
+            catch { /* ignore */ }
+        });
+
+        try { ExitThread(); }
+        catch (Exception ex)
+        {
+            AppLog.Error("EmergencyExitNow", ex);
+            try { Environment.Exit(0); } catch { /* ignore */ }
+        }
+    }
+
     protected override void ExitThreadCore()
     {
         _secondTimer.Stop();
         _statusTimer.Stop();
         _usageTimer.Stop();
         _pollRetryTimer.Stop();
+        try { _emergencyExit?.Dispose(); }
+        catch (Exception ex) { AppLog.Error("emergency hotkey dispose", ex); }
+        _emergencyExit = null;
         _foreground.Dispose();
         _overlay.Close();
         _tray.Visible = false;

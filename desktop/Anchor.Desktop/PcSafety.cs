@@ -21,4 +21,30 @@ internal static class PcSafety
 
     /// <summary>Clear a user dismiss once the lock/focus/cap condition is no longer active.</summary>
     public static bool ShouldClearDismiss(bool shouldBlock) => !shouldBlock;
+
+    /// <summary>RegisterHotKey id for the emergency-exit chord. Not a keyboard hook.</summary>
+    public const int EmergencyExitHotkeyId = 0x51A1;
+
+    public const uint ModAlt = 0x0001;
+    public const uint ModControl = 0x0002;
+    public const uint ModShift = 0x0004;
+    public const uint ModWin = 0x0008;
+    public const uint ModNoRepeat = 0x4000;
+    public const uint VkQ = 0x51;
+
+    /// <summary>RegisterHotKey modifiers for Ctrl+Alt+Shift+Q (includes MOD_NOREPEAT).</summary>
+    public static uint EmergencyExitModifiers => ModAlt | ModControl | ModShift | ModNoRepeat;
+
+    public static uint EmergencyExitVirtualKey => VkQ;
+
+    /// <summary>
+    /// True only for Ctrl+Alt+Shift+Q. Missing Shift, a different key, or the Win key is not the combo.
+    /// MOD_NOREPEAT is ignored so WM_HOTKEY lParam can be checked the same way.
+    /// </summary>
+    public static bool IsEmergencyExitHotkey(uint modifiers, uint virtualKey)
+    {
+        if (virtualKey != VkQ) return false;
+        var chord = modifiers & (ModAlt | ModControl | ModShift | ModWin);
+        return chord == (ModAlt | ModControl | ModShift);
+    }
 }
