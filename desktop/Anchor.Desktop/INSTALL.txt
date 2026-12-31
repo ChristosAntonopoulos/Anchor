@@ -11,6 +11,8 @@ Install
 6. Tray → "Show Anchor" opens the classic window mode. Start with Windows via tray toggle.
 7. Kill switches: Anchor.Desktop.exe --no-home, or create %LOCALAPPDATA%\AnchorDesktop\home.off
 8. Exit fully from the tray menu.
+9. PC lock overlay is OFF by default. Tray → "Enforce PC lock" is the explicit opt-in.
+   If the overlay appears, Esc, Dismiss, or Alt+F4 returns to Windows immediately.
 
 API
 - Default API: http://185.193.66.50:31247/api

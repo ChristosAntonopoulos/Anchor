@@ -39,6 +39,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private int _pollFailStreak;
     private bool _pollInFlight;
     private bool _statusOk;
+    private bool _overlayUserDismissed;
     private readonly System.Windows.Forms.Timer _pollRetryTimer = new() { Interval = 3_000 };
 
     public TrayAppContext()
@@ -72,6 +73,7 @@ internal sealed class TrayAppContext : ApplicationContext
 
         _overlay.UnlockWithCodeRequested += TryUnlockWithCodeAsync;
         _overlay.EmergencyPassRequested += TryEmergencyPassAsync;
+        _overlay.DismissRequested += OnOverlayDismissed;
         _overlay.FailsafeHideRequested += () =>
         {
             AppLog.Info("Overlay failsafe hide — clearing local lock display state");
@@ -183,6 +185,21 @@ internal sealed class TrayAppContext : ApplicationContext
                 Autostart.SetEnabled(_config.Autostart);
             };
             menu.Items.Add(auto2);
+            var lockOptIn = new ToolStripMenuItem(UiGlyphs.Tray(UiGlyphs.Pin, "Enforce PC lock", "🔒"))
+            {
+                Checked = _config.DesktopLockEnforcement,
+                CheckOnClick = true
+            };
+            lockOptIn.CheckedChanged += (_, _) =>
+            {
+                _config.DesktopLockEnforcement = lockOptIn.Checked;
+                _config.Save();
+                if (!_config.DesktopLockEnforcement)
+                    HideOverlaySafe();
+                else
+                    EvaluateOverlay();
+            };
+            menu.Items.Add(lockOptIn);
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.PowerButton, "Exit", "⏻"), null, (_, _) => ExitThread());
             TryApplyTrayMenuGlyphFont(menu);
         };
@@ -411,8 +428,14 @@ internal sealed class TrayAppContext : ApplicationContext
             reason = $"Daily cap exceeded ({key})";
 
         var shouldBlock = !allowlisted && reason != null;
+        if (PcSafety.ShouldClearDismiss(shouldBlock))
+            _overlayUserDismissed = false;
 
-        if (shouldBlock)
+        if (PcSafety.MayShowLockOverlay(
+                _config.DesktopLockEnforcement,
+                _statusOk,
+                shouldBlock,
+                _overlayUserDismissed))
         {
             if (!_overlay.Visible)
             {
@@ -440,6 +463,13 @@ internal sealed class TrayAppContext : ApplicationContext
         {
             HideOverlaySafe();
         }
+    }
+
+    private void OnOverlayDismissed()
+    {
+        _overlayUserDismissed = true;
+        AppLog.Info("Overlay dismissed by user — PC stays usable until the lock condition clears");
+        HideOverlaySafe();
     }
 
     private void HideOverlaySafe()

@@ -8,6 +8,8 @@ internal sealed class AppConfig
     public string DeviceKey { get; set; } = string.Empty;
     public string AnchorApiKey { get; set; } = string.Empty;
     public bool Autostart { get; set; } = true;
+    /// <summary>PC lock/block overlay. Off unless the user explicitly opts in.</summary>
+    public bool DesktopLockEnforcement { get; set; }
     public string DeviceId { get; set; } = string.Empty;
 
     private static string ConfigPath =>
@@ -79,6 +81,9 @@ internal sealed class AppConfig
 
         if (JsonUtil.TryBool(root, "autostart", out var a))
             cfg.Autostart = a;
+
+        if (JsonUtil.TryBool(root, "desktopLockEnforcement", out var dle))
+            cfg.DesktopLockEnforcement = dle;
 
         var id = JsonUtil.TryString(root, "deviceId");
         if (!string.IsNullOrWhiteSpace(id)) cfg.DeviceId = id!;
