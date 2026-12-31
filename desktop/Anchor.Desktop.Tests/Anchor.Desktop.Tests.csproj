@@ -23,5 +23,6 @@
     <Compile Include="..\Anchor.Desktop\Core\TodayScheduleParser.cs" Link="TodayScheduleParser.cs" />
     <Compile Include="..\Anchor.Desktop\Core\TodayHabitsParser.cs" Link="TodayHabitsParser.cs" />
     <Compile Include="..\Anchor.Desktop\Core\LayoutWidgetEnsure.cs" Link="LayoutWidgetEnsure.cs" />
+    <Compile Include="..\Anchor.Desktop\Core\MonitorDip.cs" Link="MonitorDip.cs" />
   </ItemGroup>
 </Project>

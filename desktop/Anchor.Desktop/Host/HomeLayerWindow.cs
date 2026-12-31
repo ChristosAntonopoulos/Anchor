@@ -190,12 +190,6 @@ internal sealed class HomeLayerWindow : Window
         if (Hwnd == IntPtr.Zero)
             Hwnd = new WindowInteropHelper(this).EnsureHandle();
 
-        // Work area — PinDock sits above the taskbar (not under it on full monitor rect).
-        Left = monitor.WorkX;
-        Top = monitor.WorkY;
-        Width = Math.Max(320, monitor.WorkW);
-        Height = Math.Max(240, monitor.WorkH);
-
         var result = _attacher.Attach(Hwnd, mode, out _host);
         // Raised Win11 path is top-level HWND_BOTTOM (same z-order maintenance as F1).
         _bottomMode = result is DesktopAttacher.AttachResult.BottomWindow
@@ -205,17 +199,10 @@ internal sealed class HomeLayerWindow : Window
         var desk = _attacher.FindDesktopHost();
         _defView = desk?.DefView ?? IntPtr.Zero;
 
-        if (result == DesktopAttacher.AttachResult.AttachedClassic)
-        {
-            _attacher.PositionOnWorkArea(Hwnd, _host, monitor);
-        }
-        else if (_bottomMode)
-        {
-            NativeMethods.SetWindowPos(
-                Hwnd, NativeMethods.HWND_BOTTOM,
-                monitor.WorkX, monitor.WorkY, monitor.WorkW, monitor.WorkH,
-                NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
-        }
+        // Native work-area placement stays in physical pixels so the pin dock sits
+        // above the taskbar. WPF Left/Top/Width/Height are DIPs and must not undo it.
+        PlaceNativeOnWorkArea(monitor);
+        ApplyWpfWorkAreaDips(monitor);
 
         AppLog.Info(
             $"HomeLayerWindow positioned work=({monitor.WorkX},{monitor.WorkY} {monitor.WorkW}x{monitor.WorkH}) " +
@@ -253,21 +240,58 @@ internal sealed class HomeLayerWindow : Window
     public void Reposition(DesktopAttacher.MonitorBounds monitor)
     {
         _monitor = monitor;
+        PlaceNativeOnWorkArea(monitor);
+        ApplyWpfWorkAreaDips(monitor);
+    }
+
+    private void PlaceNativeOnWorkArea(DesktopAttacher.MonitorBounds monitor)
+    {
         if (_bottomMode)
         {
             NativeMethods.SetWindowPos(
                 Hwnd, NativeMethods.HWND_BOTTOM,
                 monitor.WorkX, monitor.WorkY, monitor.WorkW, monitor.WorkH,
                 NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+            return;
         }
-        else
+
+        _attacher.PositionOnWorkArea(Hwnd, _host, monitor);
+    }
+
+    private void ApplyWpfWorkAreaDips(DesktopAttacher.MonitorBounds monitor)
+    {
+        var (scaleX, scaleY) = WindowDpiScale();
+        var dip = MonitorDip.WorkAreaToDip(
+            monitor.WorkX, monitor.WorkY, monitor.WorkW, monitor.WorkH, scaleX, scaleY);
+        Left = dip.Left;
+        Top = dip.Top;
+        Width = dip.Width;
+        Height = dip.Height;
+    }
+
+    private (double ScaleX, double ScaleY) WindowDpiScale()
+    {
+        try
         {
-            _attacher.PositionOnWorkArea(Hwnd, _host, monitor);
+            var dpi = VisualTreeHelper.GetDpi(this);
+            if (dpi.DpiScaleX > 0 && dpi.DpiScaleY > 0)
+                return (dpi.DpiScaleX, dpi.DpiScaleY);
         }
-        Left = monitor.WorkX;
-        Top = monitor.WorkY;
-        Width = Math.Max(320, monitor.WorkW);
-        Height = Math.Max(240, monitor.WorkH);
+        catch { /* fall through */ }
+
+        try
+        {
+            var target = _source?.CompositionTarget;
+            if (target != null)
+            {
+                var m = target.TransformToDevice;
+                if (m.M11 > 0 && m.M22 > 0)
+                    return (m.M11, m.M22);
+            }
+        }
+        catch { /* fall through */ }
+
+        return (MonitorDip.DefaultScale, MonitorDip.DefaultScale);
     }
 
     public async Task BootstrapAsync(int layoutPollSec, bool dockEnabled, bool dockOnly = false, CancellationToken ct = default)
@@ -358,12 +382,11 @@ internal sealed class HomeLayerWindow : Window
             if (JsonUtil.TryInt(grid, "gap", out var g)) gap = Math.Max(0, g);
         }
 
-        // Responsive row height for home: fit work area above dock.
+        // Responsive row height for home: fit work area above dock, in DIPs.
         if (_monitor != null)
         {
-            var rowsHint = 6;
-            var available = Math.Max(200, _monitor.WorkH - 100);
-            rowHeight = Math.Clamp(available / (double)rowsHint, 40, 160);
+            var (_, scaleY) = WindowDpiScale();
+            rowHeight = MonitorDip.ResponsiveRowHeight(_monitor.WorkH, scaleY);
         }
 
         if (JsonUtil.TryObject(layout, "theme", out var theme))
