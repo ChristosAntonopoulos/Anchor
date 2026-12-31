@@ -3,21 +3,37 @@ using System.Text.Json;
 namespace Anchor.Desktop.Core;
 
 /// <summary>
-/// Surfaces the today_schedule widget on an existing layout without moving
+/// Surfaces today_schedule and today_habits on an existing layout without moving
 /// or removing the user's other widgets.
 /// </summary>
 internal static class LayoutWidgetEnsure
 {
     public const string TodayScheduleType = "today_schedule";
     public const string TodayScheduleInstanceId = "schedule-1";
+    public const string TodayHabitsType = "today_habits";
+    public const string TodayHabitsInstanceId = "habits-1";
 
-    public static JsonElement EnsureTodaySchedule(JsonElement layout)
+    public static JsonElement EnsureMissingHomeWidgets(JsonElement layout) =>
+        EnsureTodayHabits(EnsureTodaySchedule(layout));
+
+    public static JsonElement EnsureTodaySchedule(JsonElement layout) =>
+        EnsureWidget(layout, TodayScheduleType, TodayScheduleInstanceId, defaultWidth: 10, defaultHeight: 4);
+
+    public static JsonElement EnsureTodayHabits(JsonElement layout) =>
+        EnsureWidget(layout, TodayHabitsType, TodayHabitsInstanceId, defaultWidth: 10, defaultHeight: 4);
+
+    private static JsonElement EnsureWidget(
+        JsonElement layout,
+        string typeName,
+        string instanceId,
+        int defaultWidth,
+        int defaultHeight)
     {
         if (layout.ValueKind != JsonValueKind.Object)
             return layout.Clone();
 
         var existing = new List<JsonElement>();
-        var hasSchedule = false;
+        var hasType = false;
         var maxBottom = 0;
         var columns = 12;
 
@@ -31,15 +47,15 @@ internal static class LayoutWidgetEnsure
                 existing.Add(w.Clone());
                 if (!JsonUtil.IsObject(w)) continue;
                 var type = JsonUtil.TryString(w, "type");
-                if (string.Equals(type, TodayScheduleType, StringComparison.OrdinalIgnoreCase))
-                    hasSchedule = true;
+                if (string.Equals(type, typeName, StringComparison.OrdinalIgnoreCase))
+                    hasType = true;
                 var y = JsonUtil.TryInt(w, "y", out var yv) ? yv : 0;
                 var h = JsonUtil.TryInt(w, "h", out var hv) ? Math.Max(1, hv) : 1;
                 maxBottom = Math.Max(maxBottom, Math.Max(0, y) + h);
             }
         }
 
-        if (hasSchedule)
+        if (hasType)
             return layout.Clone();
 
         using var stream = new MemoryStream();
@@ -58,12 +74,12 @@ internal static class LayoutWidgetEnsure
                 w.WriteTo(writer);
 
             writer.WriteStartObject();
-            writer.WriteString("instanceId", TodayScheduleInstanceId);
-            writer.WriteString("type", TodayScheduleType);
+            writer.WriteString("instanceId", instanceId);
+            writer.WriteString("type", typeName);
             writer.WriteNumber("x", 0);
             writer.WriteNumber("y", maxBottom);
-            writer.WriteNumber("w", Math.Min(10, columns));
-            writer.WriteNumber("h", 4);
+            writer.WriteNumber("w", Math.Min(defaultWidth, columns));
+            writer.WriteNumber("h", defaultHeight);
             writer.WriteBoolean("visible", true);
             writer.WriteNumber("refreshSec", 60);
             writer.WritePropertyName("settings");

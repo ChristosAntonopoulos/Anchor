@@ -40,7 +40,7 @@ public sealed class DesktopShellStore
         if (string.IsNullOrEmpty(etag))
             etag = $"W/\"{doc.GetValue("revision", 0).ToInt32()}\"";
 
-        var ensured = EnsureTodayScheduleWidget(layout);
+        var ensured = EnsureMissingDesktopWidgets(layout);
         if (!LayoutsEqual(layout, ensured))
         {
             var revision = doc.GetValue("revision", 0).ToInt32();
@@ -219,6 +219,19 @@ public sealed class DesktopShellStore
                 properties = new { }
             },
             dataSources = new[] { "/api/schedule", "/api/today" }
+        },
+        new
+        {
+            type = "today_habits",
+            title = "Today's habits",
+            minHostVersion = 1,
+            defaultSize = new { w = 10, h = 4 },
+            settingsSchema = new
+            {
+                type = "object",
+                properties = new { }
+            },
+            dataSources = new[] { "/api/discipline" }
         }
     };
 
@@ -250,6 +263,14 @@ public sealed class DesktopShellStore
               "instanceId": "schedule-1",
               "type": "today_schedule",
               "x": 0, "y": 3, "w": 10, "h": 4,
+              "visible": true,
+              "refreshSec": 60,
+              "settings": {}
+            },
+            {
+              "instanceId": "habits-1",
+              "type": "today_habits",
+              "x": 0, "y": 7, "w": 10, "h": 4,
               "visible": true,
               "refreshSec": 60,
               "settings": {}
@@ -367,16 +388,33 @@ public sealed class DesktopShellStore
     }
 
     /// <summary>
+    /// Adds today_schedule and today_habits when a saved layout is missing them.
+    /// Existing widgets keep their instance ids, positions, and settings.
+    /// </summary>
+    public static JsonElement EnsureMissingDesktopWidgets(JsonElement layout) =>
+        EnsureTodayHabitsWidget(EnsureTodayScheduleWidget(layout));
+
+    /// <summary>
     /// Adds today_schedule when a saved layout does not already include it.
     /// Existing widgets keep their instance ids, positions, and settings.
     /// </summary>
-    public static JsonElement EnsureTodayScheduleWidget(JsonElement layout)
+    public static JsonElement EnsureTodayScheduleWidget(JsonElement layout) =>
+        EnsureWidget(layout, "today_schedule", "schedule-1");
+
+    /// <summary>
+    /// Adds today_habits when a saved layout does not already include it.
+    /// Existing widgets keep their instance ids, positions, and settings.
+    /// </summary>
+    public static JsonElement EnsureTodayHabitsWidget(JsonElement layout) =>
+        EnsureWidget(layout, "today_habits", "habits-1");
+
+    private static JsonElement EnsureWidget(JsonElement layout, string typeName, string instanceId)
     {
         if (layout.ValueKind != JsonValueKind.Object)
             return layout.Clone();
 
         var existing = new List<JsonElement>();
-        var hasSchedule = false;
+        var hasType = false;
         var maxBottom = 0;
         var columns = 12;
 
@@ -394,15 +432,15 @@ public sealed class DesktopShellStore
                 if (w.ValueKind != JsonValueKind.Object) continue;
                 if (w.TryGetProperty("type", out var type)
                     && type.ValueKind == JsonValueKind.String
-                    && string.Equals(type.GetString(), "today_schedule", StringComparison.OrdinalIgnoreCase))
-                    hasSchedule = true;
+                    && string.Equals(type.GetString(), typeName, StringComparison.OrdinalIgnoreCase))
+                    hasType = true;
                 var y = w.TryGetProperty("y", out var ye) && ye.TryGetInt32(out var yv) ? yv : 0;
                 var h = w.TryGetProperty("h", out var he) && he.TryGetInt32(out var hv) ? Math.Max(1, hv) : 1;
                 maxBottom = Math.Max(maxBottom, Math.Max(0, y) + h);
             }
         }
 
-        if (hasSchedule)
+        if (hasType)
             return layout.Clone();
 
         using var stream = new MemoryStream();
@@ -421,8 +459,8 @@ public sealed class DesktopShellStore
                 w.WriteTo(writer);
 
             writer.WriteStartObject();
-            writer.WriteString("instanceId", "schedule-1");
-            writer.WriteString("type", "today_schedule");
+            writer.WriteString("instanceId", instanceId);
+            writer.WriteString("type", typeName);
             writer.WriteNumber("x", 0);
             writer.WriteNumber("y", maxBottom);
             writer.WriteNumber("w", Math.Min(10, columns));

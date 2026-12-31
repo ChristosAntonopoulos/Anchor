@@ -12,6 +12,7 @@ internal sealed class WidgetRegistry
         Register("clock", () => new ClockWidget());
         Register("today_top3", () => new TodayTop3Widget());
         Register(LayoutWidgetEnsure.TodayScheduleType, () => new TodayScheduleWidget());
+        Register(LayoutWidgetEnsure.TodayHabitsType, () => new TodayHabitsWidget());
     }
 
     public void Register(string type, WidgetFactory factory) => _factories[type] = factory;
