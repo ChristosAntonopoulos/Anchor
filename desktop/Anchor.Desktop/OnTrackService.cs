@@ -103,14 +103,8 @@ internal sealed class OnTrackService
         _pendingShownUtc = DateTime.UtcNow;
         Chime.Play();
 
-        // Simple Yes/No toast (MessageBox). No TTS — chime WAV only.
-        var result = owner.Handle != IntPtr.Zero
-            ? MessageBox.Show(owner, "Are you on track?", "Anchor — On track",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1)
-            : MessageBox.Show("Are you on track?", "Anchor — On track",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
-
-        var answer = result == DialogResult.Yes ? "yes" : "no";
+        // Small dark Yes/No dialog. No TTS — chime WAV only.
+        var answer = OnTrackDialog.Show(owner);
         var id = _pendingPromptId;
         var shown = _pendingShownUtc;
         _pendingPromptId = null;
