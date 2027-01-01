@@ -118,6 +118,9 @@ internal sealed class DataHub : IAsyncDisposable
             path = path["api/".Length..];
 
         var data = await _api.GetAsync(path).ConfigureAwait(false);
+        JsonElement? snapshot;
+        bool offline;
+        Action<JsonElement?, bool>[] subscribers;
         lock (_gate)
         {
             if (data != null)
@@ -135,14 +138,18 @@ internal sealed class DataHub : IAsyncDisposable
                 AppLog.Info($"DataHub backoff {state.Source} → {state.Backoff.TotalSeconds:0}s");
             }
 
-            var snapshot = state.LastValue;
-            var offline = state.Offline;
-            foreach (var sub in state.Subscribers.ToArray())
-            {
-                try { sub(snapshot, offline); }
-                catch (Exception ex) { AppLog.Error($"DataHub notify {state.Source}", ex); }
-            }
+            snapshot = state.LastValue;
+            offline = state.Offline;
+            subscribers = DataHubNotify.CopySubscribers(state.Subscribers);
         }
+
+        // Release the hub lock before widget callbacks. Those callbacks may
+        // Dispatcher.Invoke; holding _gate across Invoke deadlocks a UI Subscribe.
+        DataHubNotify.Deliver(
+            subscribers,
+            snapshot,
+            offline,
+            ex => AppLog.Error($"DataHub notify {state.Source}", ex));
     }
 
     public ValueTask DisposeAsync()
