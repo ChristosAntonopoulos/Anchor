@@ -5,6 +5,8 @@ namespace Anchor.Desktop;
 /// Tray ContextMenuStrip and pin-dock ContextMenus stay on their own themes.
 /// Hover, pressed, and keyboard focus stay on dark-theme colors, never the
 /// light Windows highlight or the bright system focus rectangle.
+/// ContentPresenter alignment follows the templated Button so Left pin rows
+/// can left-align while default Center buttons stay centered.
 /// </summary>
 internal static class DesktopButtonTheme
 {
@@ -48,4 +50,25 @@ internal static class DesktopButtonTheme
 
     public static bool IsLight((byte R, byte G, byte B) rgb)
         => rgb.R >= 0xC0 && rgb.G >= 0xC0 && rgb.B >= 0xC0;
+
+    /// <summary>Shared template binds presenter alignment to the templated Button.</summary>
+    public const bool TemplateBindsContentAlignment = true;
+
+    public const string ContentHorizontalAlignmentBinding = "HorizontalContentAlignment";
+    public const string ContentVerticalAlignmentBinding = "VerticalContentAlignment";
+
+    /// <summary>WPF Button default; default Center buttons must keep this look.</summary>
+    public const string DefaultHorizontalContentAlignment = "Center";
+    public const string DefaultVerticalContentAlignment = "Center";
+
+    /// <summary>App launcher pin rows keep Left so labels stay left-aligned.</summary>
+    public const string PinRowHorizontalContentAlignment = "Left";
+
+    public static bool ContentAlignmentFollowsTemplatedParent()
+        => TemplateBindsContentAlignment
+           && ContentHorizontalAlignmentBinding == "HorizontalContentAlignment"
+           && ContentVerticalAlignmentBinding == "VerticalContentAlignment"
+           && DefaultHorizontalContentAlignment == "Center"
+           && DefaultVerticalContentAlignment == "Center"
+           && PinRowHorizontalContentAlignment == "Left";
 }

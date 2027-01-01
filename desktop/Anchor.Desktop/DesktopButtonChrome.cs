@@ -5,8 +5,6 @@ using System.Windows.Media;
 using Color = System.Windows.Media.Color;
 using Button = System.Windows.Controls.Button;
 using Control = System.Windows.Controls.Control;
-using HorizontalAlignment = System.Windows.HorizontalAlignment;
-using VerticalAlignment = System.Windows.VerticalAlignment;
 
 namespace Anchor.Desktop;
 
@@ -85,8 +83,12 @@ internal static class DesktopButtonChrome
         border.SetValue(Border.SnapsToDevicePixelsProperty, true);
 
         var content = new FrameworkElementFactory(typeof(ContentPresenter));
-        content.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        content.SetValue(
+            FrameworkElement.HorizontalAlignmentProperty,
+            new TemplateBindingExtension(Control.HorizontalContentAlignmentProperty));
+        content.SetValue(
+            FrameworkElement.VerticalAlignmentProperty,
+            new TemplateBindingExtension(Control.VerticalContentAlignmentProperty));
         content.SetValue(ContentPresenter.RecognizesAccessKeyProperty, true);
         content.SetValue(TextElement.ForegroundProperty, new TemplateBindingExtension(Control.ForegroundProperty));
         content.SetValue(TextElement.FontSizeProperty, new TemplateBindingExtension(Control.FontSizeProperty));
