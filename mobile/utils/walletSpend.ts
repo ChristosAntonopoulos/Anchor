@@ -116,7 +116,7 @@ export function parseWalletSpend(
 
   const androidId = notification.notificationId || notification.id || '0';
   return {
-    date: new Date(postTime).toISOString().slice(0, 10),
+    date: athensDayString(postTime),
     merchant: extractMerchant(notification.title, raw),
     amount: money.amount,
     currency: money.currency,
@@ -186,6 +186,19 @@ function cleanMerchant(value: string): string {
 function isGenericTitle(value: string): boolean {
   const lower = value.toLowerCase();
   return GENERIC_TITLES.includes(lower);
+}
+
+export function athensDayString(postTime: number): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Athens',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(postTime));
+}
+
+export function athensMonthString(now = Date.now()): string {
+  return athensDayString(now).slice(0, 7);
 }
 
 export function formatMoney(amount: number, currency = 'EUR'): string {

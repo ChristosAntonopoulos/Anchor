@@ -23,6 +23,12 @@ export default function MoreLayout() {
         }}
       />
       <Stack.Screen
+        name="money-rules"
+        options={{
+          title: 'Merchant rules',
+        }}
+      />
+      <Stack.Screen
         name="deadlines"
         options={{
           title: 'Deadlines',

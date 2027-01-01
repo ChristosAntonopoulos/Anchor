@@ -34,7 +34,7 @@ export default function SystemsScreen() {
   const fetchTodayCard = useMealsStore((s) => s.fetchTodayCard);
   const discipline = useTodayStore((s) => s.data?.discipline);
   const fetchToday = useTodayStore((s) => s.fetchToday);
-  const money = useMoneyStore((s) => s.data);
+  const money = useMoneyStore((s) => s.envelopes);
   const fetchMoneySummary = useMoneyStore((s) => s.fetchMoneySummary);
   const deadlines = useDeadlinesStore((s) => s.deadlines);
   const fetchDeadlines = useDeadlinesStore((s) => s.fetchDeadlines);
@@ -128,16 +128,14 @@ export default function SystemsScreen() {
         ? 'No unlocks logged today'
         : `${unlocksToday} today`;
 
-  const walletSpend = money?.monthlyWalletSpend ?? 0;
+  const walletSpend = money?.totalSpent ?? 0;
   const moneyStatus = !listenerOn
     ? 'Connect Google Wallet'
     : walletSpend > 0
-      ? `${formatMoney(walletSpend)} Wallet this month`
+      ? `${formatMoney(walletSpend)} spent this month`
       : money
-        ? money.daysSinceLastIncome >= 14
-          ? `${money.daysSinceLastIncome} days since income`
-          : `${formatMoney(money.monthlyTotal)} income this month`
-        : 'Wallet receipts + income';
+        ? `${formatMoney(money.toAssign)} to assign`
+        : 'Envelopes + Wallet';
 
   const urgent = deadlines.filter(
     (d) => d.status === 'behind' || (d.daysLeft ?? daysUntil(d.dueDate)) <= 7
@@ -250,7 +248,7 @@ export default function SystemsScreen() {
             icon="goals"
             title="Money"
             status={moneyStatus}
-            attention={Boolean(!listenerOn || (money && money.daysSinceLastIncome >= 14))}
+            attention={!listenerOn}
             onPress={() => router.push('/more/money' as any)}
           />
           <SystemTile
