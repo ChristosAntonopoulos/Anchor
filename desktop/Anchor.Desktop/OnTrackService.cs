@@ -1,9 +1,11 @@
 namespace Anchor.Desktop;
 
-internal sealed class OnTrackService
+internal sealed class OnTrackService : IDisposable
 {
     private readonly ApiClient _api;
     private readonly AppConfig _config;
+    private readonly Form _promptOwner = CreatePromptOwner();
+    private bool _disposed;
     private DateTime _nextPromptUtc = DateTime.MinValue;
     private string? _pendingPromptId;
     private DateTime _pendingShownUtc;
@@ -69,9 +71,9 @@ internal sealed class OnTrackService
         }
     }
 
-    public void Tick(IWin32Window owner)
+    public void Tick()
     {
-        if (!_enabled) return;
+        if (_disposed || !_enabled) return;
         var nowLocal = DateTime.Now;
         var minutes = nowLocal.Hour * 60 + nowLocal.Minute;
         var dow = (int)nowLocal.DayOfWeek;
@@ -94,17 +96,18 @@ internal sealed class OnTrackService
         }
 
         if (DateTime.UtcNow < _nextPromptUtc) return;
-        ShowPrompt(owner);
+        ShowPrompt();
     }
 
-    private void ShowPrompt(IWin32Window owner)
+    private void ShowPrompt()
     {
         _pendingPromptId = Guid.NewGuid().ToString("N");
         _pendingShownUtc = DateTime.UtcNow;
         Chime.Play();
 
-        // Small dark Yes/No dialog. No TTS — chime WAV only.
-        var answer = OnTrackDialog.Show(owner);
+        // Small dark Yes/No dialog owned by a hidden non-TopMost form.
+        // Never the lock overlay: that would disable overlay Esc/Dismiss.
+        var answer = OnTrackDialog.Show(_promptOwner);
         var id = _pendingPromptId;
         var shown = _pendingShownUtc;
         _pendingPromptId = null;
@@ -136,5 +139,35 @@ internal sealed class OnTrackService
         if (start == end) return true;
         if (start < end) return nowMinutes >= start && nowMinutes < end;
         return nowMinutes >= start || nowMinutes < end;
+    }
+
+    /// <summary>
+    /// Hidden non-TopMost owner so the Yes/No dialog is never modal to the
+    /// lock overlay and never inherits a TopMost z-order from it.
+    /// </summary>
+    internal static Form CreatePromptOwner()
+    {
+        return new Form
+        {
+            Text = OnTrackDialogTheme.Title,
+            ShowInTaskbar = false,
+            FormBorderStyle = FormBorderStyle.FixedToolWindow,
+            StartPosition = FormStartPosition.Manual,
+            Location = new System.Drawing.Point(-32000, -32000),
+            Width = 1,
+            Height = 1,
+            TopMost = OnTrackDialogTheme.PromptOwnerAllowTopmost,
+            ControlBox = false,
+            MaximizeBox = false,
+            MinimizeBox = false
+        };
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        try { _promptOwner.Dispose(); }
+        catch (Exception ex) { AppLog.Error("OnTrack prompt owner dispose", ex); }
     }
 }

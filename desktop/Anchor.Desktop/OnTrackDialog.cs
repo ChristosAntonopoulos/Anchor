@@ -13,7 +13,8 @@ namespace Anchor.Desktop;
 
 /// <summary>
 /// Small dark Yes/No prompt. Never fullscreen, TopMost, or an overlay. Esc, No, and
-/// window close dismiss immediately. No keyboard or mouse hooks.
+/// window close dismiss immediately. No keyboard or mouse hooks. The modal owner
+/// must be a hidden non-TopMost form, never the lock overlay.
 /// </summary>
 internal static class OnTrackDialog
 {
@@ -54,9 +55,9 @@ internal static class OnTrackDialog
         form.AcceptButton = yes;
         form.CancelButton = no;
 
-        var result = owner.Handle != IntPtr.Zero
-            ? form.ShowDialog(owner)
-            : form.ShowDialog();
+        // Always pass an explicit owner. Parameterless ShowDialog() uses
+        // GetActiveWindow(), which can be the TopMost lock overlay.
+        var result = form.ShowDialog(owner);
 
         return OnTrackDialogTheme.AnswerFromDialogResult(result.ToString());
     }
