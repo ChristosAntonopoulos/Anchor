@@ -147,4 +147,24 @@ public class PcSafetyTests
             shouldBlock: true,
             userDismissed: false));
     }
+
+    [Fact]
+    public void Lock_overlay_raises_topmost_only_on_first_show()
+    {
+        Assert.True(PcSafety.ShouldRaiseLockOverlayTopmost(overlayAlreadyVisible: false));
+        Assert.False(PcSafety.ShouldRaiseLockOverlayTopmost(overlayAlreadyVisible: true));
+    }
+
+    [Fact]
+    public void Lock_overlay_stays_opt_in_after_topmost_is_raised_once()
+    {
+        Assert.False(PcSafety.MayShowLockOverlay(
+            desktopLockEnforcement: false,
+            statusOk: true,
+            shouldBlock: true,
+            userDismissed: false));
+        Assert.True(PcSafety.IsEmergencyExitHotkey(PcSafety.EmergencyExitModifiers, PcSafety.VkQ));
+        Assert.True(PcSafety.ShouldStartTrayOnly(noHomeCli: false, safeCli: true, shiftHeld: false));
+        Assert.True(HangWatchdogPolicy.HangTimeoutMs >= 10_000);
+    }
 }

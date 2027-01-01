@@ -189,7 +189,7 @@ internal sealed class OverlayForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        // Soft topmost once — no per-second TOPMOST hammer that fights Alt+Tab.
+        // Soft topmost once on show — EvaluateOverlay must not reassert every second.
         try
         {
             NativeMethods.SetWindowPos(

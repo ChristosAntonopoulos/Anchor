@@ -443,7 +443,8 @@ internal sealed class TrayAppContext : ApplicationContext
                 shouldBlock,
                 _overlayUserDismissed))
         {
-            if (!_overlay.Visible)
+            var alreadyVisible = _overlay.Visible;
+            if (!alreadyVisible)
             {
                 _overlay.BeginShowCycle();
                 _overlay.Show();
@@ -451,18 +452,22 @@ internal sealed class TrayAppContext : ApplicationContext
 
             _overlay.UpdateContent(reason!, remaining);
 
-            // Soft topmost once per evaluation — no Alt+Tab-hiding styles.
-            try
+            // Soft topmost once on first show — never a 1s HWND_TOPMOST hammer.
+            if (PcSafety.ShouldRaiseLockOverlayTopmost(alreadyVisible))
             {
-                NativeMethods.SetWindowPos(
-                    _overlay.Handle,
-                    NativeMethods.HWND_TOPMOST,
-                    0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_SHOWWINDOW);
-            }
-            catch (Exception ex)
-            {
-                AppLog.Error("EvaluateOverlay SetWindowPos", ex);
+                try
+                {
+                    NativeMethods.SetWindowPos(
+                        _overlay.Handle,
+                        NativeMethods.HWND_TOPMOST,
+                        0, 0, 0, 0,
+                        NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE
+                        | NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_NOACTIVATE);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Error("EvaluateOverlay SetWindowPos", ex);
+                }
             }
         }
         else
