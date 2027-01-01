@@ -94,12 +94,10 @@ public class ScheduleService
 
     private async Task EnsureChecklistItemsAsync(ScheduleBlockInstance block)
     {
-        var needsBuild = block.ChecklistItems is not { Count: > 0 };
-        var needsUpgrade = block.ChecklistVersion < ScheduleChecklistBuilder.CurrentChecklistVersion
-            || (block.ChecklistItems is { Count: > 0 } checkItems
-                && ScheduleChecklistBuilder.LooksLikeLegacyEqualSplit(checkItems));
-
-        if (!needsBuild && !needsUpgrade)
+        // Keep current-version ids stable. Equal step durations are valid
+        // (routine versions stamp 5 minutes on every item). Rebuilding those
+        // on every GET/PATCH minted new ids and made toggle-by-id 404.
+        if (!ScheduleChecklistBuilder.NeedsRebuild(block.ChecklistVersion, block.ChecklistItems))
             return;
 
         block.ChecklistItems = ScheduleChecklistBuilder.RebuildPreservingCompletion(

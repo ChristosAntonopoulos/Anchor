@@ -212,11 +212,26 @@ public static class ScheduleChecklistBuilder
 
     /// <summary>
     /// Detect v1 equal-split checklists (all steps same duration).
+    /// Equal durations alone are not enough to rebuild: current routine
+    /// versions stamp every step at 5 minutes, and a rebuild mints new ids.
+    /// Desktop and mobile toggle by the ids from GET /api/schedule.
     /// </summary>
     public static bool LooksLikeLegacyEqualSplit(List<ScheduleChecklistItem> items)
     {
         if (items.Count < 2) return false;
         var first = items[0].DurationMinutes;
         return items.All(i => i.DurationMinutes == first);
+    }
+
+    /// <summary>
+    /// Rebuild when the block has no checklist yet, or the stored generation
+    /// is older than <see cref="CurrentChecklistVersion"/>. Current-version
+    /// lists keep their ids even when every step has the same duration.
+    /// </summary>
+    public static bool NeedsRebuild(int checklistVersion, IReadOnlyCollection<ScheduleChecklistItem>? items)
+    {
+        if (items is not { Count: > 0 })
+            return true;
+        return checklistVersion < CurrentChecklistVersion;
     }
 }
