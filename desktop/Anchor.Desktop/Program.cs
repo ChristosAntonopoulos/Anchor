@@ -15,7 +15,7 @@ internal static class Program
     /// <summary>Set when Shift is held at launch (tray-only safe-mode start).</summary>
     public static bool ShiftHeldAtStart { get; private set; }
 
-    /// <summary>--safe or Shift: safe-mode. No home layer and no routine reminder balloons.</summary>
+    /// <summary>--safe or Shift: safe-mode. No home layer, routine reminder balloons, or focus timer.</summary>
     public static bool SafeMode { get; private set; }
 
     /// <summary>--no-home, --safe, or Shift: do not auto-show the home layer.</summary>

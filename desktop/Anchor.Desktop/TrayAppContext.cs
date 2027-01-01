@@ -27,6 +27,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly HabitCheckOffService _habitCheck;
     private readonly HomeLayerController _home;
     private RoutineReminderService? _routineReminders;
+    private FocusTimerService? _focusTimer;
 
     private HashSet<string> _allowlist = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _capLocked = new(StringComparer.OrdinalIgnoreCase);
@@ -106,6 +107,10 @@ internal sealed class TrayAppContext : ApplicationContext
         // Safe-mode must not schedule or show routine reminder balloons.
         if (!Program.SafeMode)
             _routineReminders = new RoutineReminderService(_api, _tray, Program.SafeCli, Program.ShiftHeldAtStart);
+
+        // Safe-mode must not offer or start the local focus timer.
+        if (!Program.SafeMode)
+            _focusTimer = new FocusTimerService(_api, _tray, Program.SafeCli, Program.ShiftHeldAtStart);
 
         _foreground.SyncContext = SynchronizationContext.Current;
         _foreground.Start();
@@ -193,6 +198,13 @@ internal sealed class TrayAppContext : ApplicationContext
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.OpenFolder, "Show Anchor", "▣"), null, (_, _) => _home.ShowWindowMode());
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Pin, "Pin current app", "*"), null, (_, _) => _ = _home.PinCurrentAppAsync());
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Add, "Quick add task", "+"), null, (_, _) => _home.OpenQuickAdd());
+            if (_focusTimer is { Enabled: true })
+            {
+                if (_focusTimer.Running)
+                    menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Cancel, FocusTimerPolicy.StopMenuText, "×"), null, (_, _) => StopFocusTimer());
+                else
+                    menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Clock, FocusTimerPolicy.StartMenuText, "◷"), null, (_, _) => StartFocusTimer());
+            }
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Refresh, "Refresh status", "↻"), null, (_, _) => _ = SafePollStatusAsync("menu"));
             var auto2 = new ToolStripMenuItem(UiGlyphs.Tray(UiGlyphs.Settings, "Start with Windows", "⚙"))
             {
@@ -265,6 +277,8 @@ internal sealed class TrayAppContext : ApplicationContext
         _onTrack.Tick(_overlay);
         try { _routineReminders?.Tick(DateTime.Now); }
         catch (Exception ex) { AppLog.Error("RoutineReminder.Tick", ex); }
+        try { _focusTimer?.Tick(); }
+        catch (Exception ex) { AppLog.Error("FocusTimer.Tick", ex); }
         UpdateTrayText();
     }
 
@@ -592,7 +606,21 @@ internal sealed class TrayAppContext : ApplicationContext
     {
         var lockBit = _lockActive ? "LOCK" : "ok";
         _traySummary = $"Anchor [{lockBit}] score {_scoreText}";
-        _tray.Text = _traySummary.Length <= 63 ? _traySummary : _traySummary[..63];
+        var text = _focusTimer?.FormatTrayText(_traySummary) ?? _traySummary;
+        _tray.Text = text.Length <= 63 ? text : text[..63];
+    }
+
+    private void StartFocusTimer()
+    {
+        try { _focusTimer?.RequestStart(); }
+        catch (Exception ex) { AppLog.Error("StartFocusTimer", ex); }
+    }
+
+    private void StopFocusTimer()
+    {
+        try { _focusTimer?.Stop(); }
+        catch (Exception ex) { AppLog.Error("StopFocusTimer", ex); }
+        UpdateTrayText();
     }
 
     /// <summary>
@@ -607,6 +635,7 @@ internal sealed class TrayAppContext : ApplicationContext
         try { HideOverlaySafe(); } catch { /* ignore */ }
         try { _overlay.Hide(); } catch { /* ignore */ }
         try { _home.ExitHomeLayer(); } catch { /* ignore */ }
+        try { _focusTimer?.Stop(); } catch { /* ignore */ }
 
         _ = Task.Run(async () =>
         {
@@ -641,6 +670,9 @@ internal sealed class TrayAppContext : ApplicationContext
         try { _routineReminders?.Dispose(); }
         catch (Exception ex) { AppLog.Error("routine reminders dispose", ex); }
         _routineReminders = null;
+        try { _focusTimer?.Dispose(); }
+        catch (Exception ex) { AppLog.Error("focus timer dispose", ex); }
+        _focusTimer = null;
         _tray.Visible = false;
         _tray.Dispose();
         try { _home.Dispose(); }

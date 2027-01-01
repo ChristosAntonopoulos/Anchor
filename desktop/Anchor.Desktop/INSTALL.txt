@@ -9,9 +9,13 @@ Install
 4. Tray icon appears immediately; the home layer attaches after a short startup delay.
 5. Tray → "Exit home layer" closes the home (desktop icons return); "Show home" brings it back.
 6. Tray → "Show Anchor" opens the classic window mode. Start with Windows via tray toggle.
+   Tray → "Start focus timer" starts a local countdown using GET /api/phone-lock/config
+   focusSession.defaultMinutes. Remaining time is in a small window and the tray tooltip.
+   Close/Stop, Esc, or Alt+F4 ends it. The timer does not lock the PC.
 7. Kill switches: Anchor.Desktop.exe --no-home, or create %LOCALAPPDATA%\AnchorDesktop\home.off
 8. Safe-mode start: hold Shift while launching, or run Anchor.Desktop.exe --safe.
    The tray icon starts; the home layer does not attach. Tray → Show home still works.
+   Safe-mode does not offer or start the focus timer.
 9. Exit fully from the tray menu.
 10. PC lock overlay is OFF by default. Tray → "Enforce PC lock" is the explicit opt-in.
     If the overlay appears, Esc, Dismiss, or Alt+F4 returns to Windows immediately.
