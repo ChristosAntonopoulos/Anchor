@@ -104,6 +104,7 @@ internal sealed class WidgetHostControl : Border
         if (retry)
         {
             var btn = new Button { Content = "Retry", Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(12, 6, 12, 6) };
+            DesktopButtonChrome.Apply(btn);
             btn.Click += async (_, _) =>
             {
                 try { await ReloadAsync(); }

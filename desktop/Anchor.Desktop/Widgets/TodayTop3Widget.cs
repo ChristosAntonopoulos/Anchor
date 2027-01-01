@@ -63,6 +63,7 @@ internal sealed class TodayTop3Widget : IWidget
             ToolTip = "Quick add task",
             VerticalAlignment = VerticalAlignment.Center
         };
+        DesktopButtonChrome.Apply(addBtn);
         addBtn.Click += (_, _) => OpenQuickAdd();
         titleRow.Children.Add(addBtn);
         DockPanel.SetDock(titleRow, Dock.Top);

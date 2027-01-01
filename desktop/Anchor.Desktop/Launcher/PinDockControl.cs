@@ -121,6 +121,8 @@ internal sealed class PinDockControl : Border
             Cursor = WpfCursors.Hand,
             ToolTip = "Add pin"
         };
+        DesktopButtonChrome.Apply(addBtn);
+        addBtn.Foreground = new SolidColorBrush(Color.FromRgb(0x8B, 0x98, 0xA8));
         addBtn.Click += (_, _) => PickAndPin();
 
         var addMenu = CreateMenu();
