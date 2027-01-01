@@ -563,6 +563,7 @@ internal sealed class PinDockControl : Border
         form.Controls.Add(cancel);
         form.AcceptButton = ok;
         form.CancelButton = cancel;
+        DesktopTitleBarChrome.Attach(form);
         return PinRenameDialogTheme.ResultFromDialog(
             form.ShowDialog() == WinFormsDialogResult.OK,
             box.Text);

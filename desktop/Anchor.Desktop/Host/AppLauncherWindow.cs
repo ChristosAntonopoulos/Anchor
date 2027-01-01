@@ -106,6 +106,8 @@ internal sealed class AppLauncherWindow : Window
             e.Cancel = true;
             DismissNow();
         };
+
+        DesktopTitleBarChrome.Attach(this);
     }
 
     public void ShowPins(IReadOnlyList<PinDto> pins)
