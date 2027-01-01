@@ -11,8 +11,8 @@ import {
   TextInput,
 } from 'react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useRouter, useSegments } from 'expo-router';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, gradients, spacing, typography, borderRadius } from '../../constants/designTokens';
 import { orderedCategoryIds, useMoneyStore } from '../../store/useMoneyStore';
@@ -32,6 +32,10 @@ import type { EnvelopeCategory, WalletSpend } from '../../types';
 
 export default function MoneyScreen() {
   const router = useRouter();
+  const segments = useSegments();
+  const insets = useSafeAreaInsets();
+  const inTabs = segments[0] === '(tabs)';
+  const fabBottom = inTabs ? 56 + Math.max(insets.bottom, 8) + 22 : spacing.l;
   const {
     envelopes,
     loading,
@@ -104,7 +108,7 @@ export default function MoneyScreen() {
 
   return (
     <LinearGradient colors={gradients.background.colors} start={gradients.background.start} end={gradients.background.end} style={styles.container}>
-      <SafeAreaView style={styles.container} edges={['top']}>
+      <SafeAreaView style={styles.container} edges={inTabs ? [] : ['top']}>
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
@@ -147,7 +151,7 @@ export default function MoneyScreen() {
           )}
           <AddIncomeButton onAddIncome={(date, source, amount) => createIncome({ date, source, amount })} />
         </ScrollView>
-        <TouchableOpacity style={styles.fab} onPress={() => setAdding(true)}>
+        <TouchableOpacity style={[styles.fab, { bottom: fabBottom }]} onPress={() => setAdding(true)}>
           <Text style={styles.fabText}>+</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -235,7 +239,7 @@ export default function MoneyScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollView: { flex: 1 },
-  scrollContent: { paddingBottom: 96 },
+  scrollContent: { paddingBottom: 120 },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   emptyContainer: { padding: 24, alignItems: 'center' },
   emptyText: { fontSize: 16, color: colors.textSecondary, textAlign: 'center' },

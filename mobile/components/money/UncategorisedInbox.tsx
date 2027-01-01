@@ -1,6 +1,7 @@
 import { View, Text, StyleSheet } from 'react-native';
 import { colors, spacing, typography, borderRadius } from '../../constants/designTokens';
 import { formatMoney } from '../../utils/walletSpend';
+import { groupUncategorisedByMerchant } from '../../utils/merchantNormalizer';
 import { CategoryChips } from './CategoryChips';
 import type { MoneyCategory, WalletSpend } from '../../types';
 
@@ -12,26 +13,29 @@ interface UncategorisedInboxProps {
 }
 
 export function UncategorisedInbox({ spends, categories, orderedIds, onCategorise }: UncategorisedInboxProps) {
-  if (spends.length === 0) {
+  const groups = groupUncategorisedByMerchant(spends);
+  if (groups.length === 0) {
     return null;
   }
 
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Uncategorised</Text>
-      <Text style={styles.hint}>Tap a category. Repeats from the same shop fill in automatically.</Text>
-      {spends.map((spend) => (
-        <View key={spend.id} style={styles.card}>
+      <Text style={styles.hint}>Each shop is listed once. Tap a category to file every spend from that shop and remember it.</Text>
+      {groups.map((group) => (
+        <View key={group.key} style={styles.card}>
           <View style={styles.row}>
-            <Text style={styles.merchant}>{spend.merchant}</Text>
-            <Text style={styles.amount}>{formatMoney(spend.amount, spend.currency || 'EUR')}</Text>
+            <Text style={styles.merchant}>{group.merchant}</Text>
+            <Text style={styles.amount}>{formatMoney(group.total, group.currency)}</Text>
           </View>
-          <Text style={styles.date}>{spend.date}</Text>
+          <Text style={styles.meta}>
+            {group.count === 1 ? group.latestDate : `${group.count} spends · latest ${group.latestDate}`}
+          </Text>
           <CategoryChips
             categories={categories}
             orderedIds={orderedIds}
             large
-            onPick={(categoryId) => onCategorise(spend.id, categoryId)}
+            onPick={(categoryId) => onCategorise(group.spendId, categoryId)}
           />
         </View>
       ))}
@@ -79,7 +83,7 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.body,
     fontWeight: typography.fontWeight.semibold,
   },
-  date: {
+  meta: {
     color: colors.textSecondary,
     fontSize: typography.fontSize.caption,
     marginBottom: spacing.s,

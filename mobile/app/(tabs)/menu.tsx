@@ -249,7 +249,7 @@ export default function SystemsScreen() {
             title="Money"
             status={moneyStatus}
             attention={!listenerOn}
-            onPress={() => router.push('/more/money' as any)}
+            onPress={() => router.push('/(tabs)/money')}
           />
           <SystemTile
             icon="calendar"
@@ -263,16 +263,25 @@ export default function SystemsScreen() {
         <Text style={styles.section}>Reflect</Text>
         <View style={styles.row}>
           <SystemTile
+            icon="mood"
+            title="Check-in"
+            status="Write what’s on your mind"
+            onPress={() => router.push('/(tabs)/cbt')}
+          />
+          <SystemTile
             icon="journal"
             title="Notes"
             status="By date · night filter"
             onPress={() => router.push('/more/notes' as any)}
           />
+        </View>
+        <View style={styles.row}>
           <SystemTile
             icon="journal"
             title="Weekly review"
             status={weeklyStatus}
             onPress={() => router.push('/more/weekly-review' as any)}
+            wide
           />
         </View>
 

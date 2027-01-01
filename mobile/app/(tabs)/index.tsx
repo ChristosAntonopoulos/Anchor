@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { colors, gradients, spacing } from '../../constants/designTokens';
 import { workPath } from '../../utils/workBlock';
 import { useTodayStore } from '../../store/useTodayStore';
+import { useMoneyStore } from '../../store/useMoneyStore';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { TodayHeader } from '../../components/today/TodayHeader';
 import { BetterTodayList } from '../../components/today/BetterTodayList';
@@ -28,11 +29,14 @@ import { PrepForTomorrowCard } from '../../components/today/PrepForTomorrowCard'
 import { ActiveTimersBar } from '../../components/meals/ActiveTimersBar';
 import { ErrorBanner } from '../../components/shared/ErrorBanner';
 import { HydrationCard } from '../../components/today/HydrationCard';
+import { HomeMoneyCard } from '../../components/today/HomeMoneyCard';
 import { apiClient } from '../../services/api';
 
 export default function HomeScreen() {
   const router = useRouter();
   const { data, loading, error, fetchToday, completeBetterItem, acceptBetterItem, editBetterItem, rejectBetterItem, submitAIInput, markAiBriefApplied } = useTodayStore();
+  const envelopes = useMoneyStore((s) => s.envelopes);
+  const fetchMoneySummary = useMoneyStore((s) => s.fetchMoneySummary);
   const { checkStatus, startListening } = useNotificationStore();
   const {
     now,
@@ -58,11 +62,12 @@ export default function HomeScreen() {
     checkStatus();
     void fetchProfile();
     void fetchNow();
-  }, [fetchToday, checkStatus, fetchProfile, fetchNow]);
+    void fetchMoneySummary();
+  }, [fetchToday, checkStatus, fetchProfile, fetchNow, fetchMoneySummary]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([fetchToday(), fetchNow()]);
+    await Promise.all([fetchToday(), fetchNow(), fetchMoneySummary()]);
     setRefreshing(false);
   };
 
@@ -138,6 +143,7 @@ export default function HomeScreen() {
 
           <UrgeRescueCard />
           <PhoneLockConsequenceCard />
+          <HomeMoneyCard envelopes={envelopes} />
           <PrepForTomorrowCard />
 
           {data.deadlineWarning ? <DeadlineWarningBanner warning={data.deadlineWarning} /> : null}
