@@ -26,6 +26,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly QuickAddTaskService _quickAdd;
     private readonly HabitCheckOffService _habitCheck;
     private readonly HomeLayerController _home;
+    private RoutineReminderService? _routineReminders;
 
     private HashSet<string> _allowlist = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _capLocked = new(StringComparer.OrdinalIgnoreCase);
@@ -101,6 +102,10 @@ internal sealed class TrayAppContext : ApplicationContext
         _emergencyExit = new EmergencyExitHotkey(EmergencyExitNow);
         _hangWatchdog = new HangWatchdog();
         _hangWatchdog.Start();
+
+        // Safe-mode must not schedule or show routine reminder balloons.
+        if (!Program.SafeMode)
+            _routineReminders = new RoutineReminderService(_api, _tray, Program.SafeCli, Program.ShiftHeldAtStart);
 
         _foreground.SyncContext = SynchronizationContext.Current;
         _foreground.Start();
@@ -258,6 +263,8 @@ internal sealed class TrayAppContext : ApplicationContext
 
         EvaluateOverlay();
         _onTrack.Tick(_overlay);
+        try { _routineReminders?.Tick(DateTime.Now); }
+        catch (Exception ex) { AppLog.Error("RoutineReminder.Tick", ex); }
         UpdateTrayText();
     }
 
@@ -631,6 +638,9 @@ internal sealed class TrayAppContext : ApplicationContext
         _hangWatchdog = null;
         _foreground.Dispose();
         _overlay.Close();
+        try { _routineReminders?.Dispose(); }
+        catch (Exception ex) { AppLog.Error("routine reminders dispose", ex); }
+        _routineReminders = null;
         _tray.Visible = false;
         _tray.Dispose();
         try { _home.Dispose(); }
