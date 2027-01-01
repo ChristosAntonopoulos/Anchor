@@ -138,7 +138,8 @@ internal sealed class TodayScheduleWidget : IWidget
             }
 
             var blocks = TodayScheduleParser.ParseSchedule(_schedule);
-            var current = TodayScheduleParser.ParseCurrentBlock(_today);
+            var now = _ctx?.Now ?? DateTimeOffset.Now;
+            var current = CurrentBlockResolver.ResolveScheduleBlock(_today, _schedule, now);
             var emptyCopy = _schedule == null ? "No schedule" : "No schedule blocks";
             var placeholder = WidgetPlaceholder.ForBody(
                 _scheduleReceived, _schedule != null, offline, blocks.Count == 0, emptyCopy);
