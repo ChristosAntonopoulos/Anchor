@@ -54,6 +54,7 @@ internal static class OnTrackDialog
         form.Controls.Add(no);
         form.AcceptButton = yes;
         form.CancelButton = no;
+        DesktopTitleBarChrome.Attach(form);
 
         // Always pass an explicit owner. Parameterless ShowDialog() uses
         // GetActiveWindow(), which can be the TopMost lock overlay.

@@ -160,6 +160,8 @@ internal sealed class ShellWindow : Window
             }
         };
 
+        DesktopTitleBarChrome.Attach(this);
+
         _watchdog.Tick += (_, _) =>
         {
             _watchdog.Stop();

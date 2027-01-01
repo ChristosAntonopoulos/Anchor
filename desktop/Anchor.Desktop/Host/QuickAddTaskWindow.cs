@@ -53,6 +53,8 @@ internal sealed class QuickAddTaskWindow : Window
             e.Cancel = true;
             DismissNow();
         };
+
+        DesktopTitleBarChrome.Attach(this);
     }
 
     public void ShowInput()

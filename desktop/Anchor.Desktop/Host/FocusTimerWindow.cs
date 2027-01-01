@@ -90,6 +90,8 @@ internal sealed class FocusTimerWindow : Window
             e.Cancel = true;
             RequestStop();
         };
+
+        DesktopTitleBarChrome.Attach(this);
     }
 
     public void ShowRemaining(int remainingSeconds)
