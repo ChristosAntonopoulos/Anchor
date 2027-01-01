@@ -168,6 +168,7 @@ internal sealed class TrayAppContext : ApplicationContext
     {
         var menu = new ContextMenuStrip();
         ApplyTrayMenuLabelFont(menu);
+        TrayMenuStyle.ApplyDarkTheme(menu);
         menu.Opening += (_, _) =>
         {
             menu.Items.Clear();

@@ -20,6 +20,7 @@
     <Compile Include="..\Anchor.Desktop\PcSafety.cs" Link="PcSafety.cs" />
     <Compile Include="..\Anchor.Desktop\HangWatchdogPolicy.cs" Link="HangWatchdogPolicy.cs" />
     <Compile Include="..\Anchor.Desktop\TrayMenuFonts.cs" Link="TrayMenuFonts.cs" />
+    <Compile Include="..\Anchor.Desktop\TrayMenuTheme.cs" Link="TrayMenuTheme.cs" />
     <Compile Include="..\Anchor.Desktop\JsonUtil.cs" Link="JsonUtil.cs" />
     <Compile Include="..\Anchor.Desktop\Core\TodayScheduleParser.cs" Link="TodayScheduleParser.cs" />
     <Compile Include="..\Anchor.Desktop\Core\TodayHabitsParser.cs" Link="TodayHabitsParser.cs" />
