@@ -26,6 +26,7 @@ internal interface IWidgetContext
     QuickAddTaskService? QuickAdd { get; }
     HabitCheckOffService? HabitCheck { get; }
     TaskCheckOffService? TaskCheck { get; }
+    ScheduleChecklistCheckOffService? ScheduleChecklist { get; }
     Action<string> Log { get; }
     DateTimeOffset Now { get; }
 }

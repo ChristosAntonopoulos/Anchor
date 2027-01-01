@@ -3,15 +3,23 @@ using System.Text.Json;
 
 namespace Anchor.Desktop.Core;
 
-/// <summary>Read-only parse of GET /api/schedule and GET /api/today currentBlock.</summary>
+/// <summary>Parse of GET /api/schedule and GET /api/today currentBlock.</summary>
 internal static class TodayScheduleParser
 {
+    public readonly record struct ChecklistItem(
+        string Id,
+        string Title,
+        int DurationMinutes,
+        bool Completed,
+        int Order);
+
     public readonly record struct Block(
         string Id,
         string Title,
         string StartTime,
         string EndTime,
-        bool Skipped);
+        bool Skipped,
+        IReadOnlyList<ChecklistItem> ChecklistItems);
 
     public static IReadOnlyList<Block> ParseSchedule(JsonElement? data)
     {
@@ -83,12 +91,59 @@ internal static class TodayScheduleParser
         var end = JsonUtil.TryString(el, "endTime") ?? string.Empty;
         var id = JsonUtil.TryString(el, "id") ?? string.Empty;
         var skipped = JsonUtil.TryBool(el, "skipped", out var s) && s;
+        var checklist = ParseChecklist(el);
         if (string.IsNullOrWhiteSpace(title)
             && string.IsNullOrWhiteSpace(start)
             && string.IsNullOrWhiteSpace(end)
             && string.IsNullOrWhiteSpace(id))
             return false;
-        block = new Block(id, string.IsNullOrWhiteSpace(title) ? "Untitled" : title, start, end, skipped);
+        block = new Block(
+            id,
+            string.IsNullOrWhiteSpace(title) ? "Untitled" : title,
+            start,
+            end,
+            skipped,
+            checklist);
+        return true;
+    }
+
+    internal static IReadOnlyList<ChecklistItem> ParseChecklist(JsonElement block)
+    {
+        if (!JsonUtil.TryArray(block, "checklistItems", out var array))
+            return Array.Empty<ChecklistItem>();
+
+        var list = new List<ChecklistItem>();
+        var index = 0;
+        foreach (var el in JsonUtil.EnumerateArraySafe(array))
+        {
+            index++;
+            if (!TryReadChecklistItem(el, index, out var item)) continue;
+            list.Add(item);
+        }
+
+        return list
+            .OrderBy(i => i.Order)
+            .ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static bool TryReadChecklistItem(JsonElement el, int fallbackOrder, out ChecklistItem item)
+    {
+        item = default;
+        if (!JsonUtil.IsObject(el)) return false;
+        var id = JsonUtil.TryString(el, "id") ?? string.Empty;
+        var title = JsonUtil.TryString(el, "title") ?? string.Empty;
+        var duration = JsonUtil.TryInt(el, "durationMinutes", out var minutes) ? minutes : 0;
+        var completed = JsonUtil.TryBool(el, "completed", out var done) && done;
+        var order = JsonUtil.TryInt(el, "order", out var o) ? o : fallbackOrder;
+        if (string.IsNullOrWhiteSpace(id) && string.IsNullOrWhiteSpace(title))
+            return false;
+        item = new ChecklistItem(
+            id,
+            string.IsNullOrWhiteSpace(title) ? "Untitled" : title,
+            duration,
+            completed,
+            order);
         return true;
     }
 
