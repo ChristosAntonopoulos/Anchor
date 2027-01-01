@@ -26,7 +26,8 @@ Install
    checks GET /api/desktop/release. A newer versionCode is downloaded and
    verified into %LOCALAPPDATA%\AnchorDesktop\updates. The running install
    is not replaced mid-session. The staged zip applies at the beginning of
-   the next normal start. LocalAppData config.json is kept.
+   the next normal start, after this process exits and only if no other
+   Anchor Desktop session is running. LocalAppData config.json is kept.
 10. Exit fully from the tray menu.
 11. PC lock overlay is OFF by default. Tray → "Enforce PC lock" is the explicit opt-in.
     If the overlay appears, Esc, Dismiss, or Alt+F4 returns to Windows immediately.

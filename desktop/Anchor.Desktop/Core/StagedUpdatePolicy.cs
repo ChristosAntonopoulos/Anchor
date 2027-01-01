@@ -24,6 +24,9 @@ internal static class StagedUpdatePolicy
     public const string ExeFileName = "Anchor.Desktop.exe";
     public const string AppSettingsFileName = "appsettings.json";
     public const string InstallTxtFileName = "INSTALL.txt";
+    public const string HelperScriptFileName = "apply-staged-update.cmd";
+    public const string HelperCmdExeName = "cmd.exe";
+    public const string RunningImageName = "Anchor.Desktop.exe";
     public const string BalloonTitle = "Anchor Desktop";
     public const string BalloonText = "Anchor Desktop update ready";
     public const int BalloonTimeoutMs = 8_000;
@@ -461,6 +464,82 @@ internal static class StagedUpdatePolicy
 
     public static bool ShouldKeepStaged(int stagedVersionCode, string? runningVersion)
         => IsNewerThanRunning(runningVersion, stagedVersionCode);
+
+    /// <summary>
+    /// Copy only after this start PID has exited and no other Anchor Desktop
+    /// session is running. Never replace a mid-session install.
+    /// </summary>
+    public static bool ShouldCopyAfterHelperWait(bool anchorDesktopStillRunning)
+        => !ReplaceWhileRunning && !anchorDesktopStillRunning;
+
+    /// <summary>cmd.exe arguments that actually run the helper .cmd.</summary>
+    public static string HelperLaunchArguments(string scriptPath)
+        => "/d /c call " + QuoteCmd(scriptPath);
+
+    public static string QuoteCmd(string value)
+        => "\"" + (value ?? string.Empty).Replace("\"", "\"\"") + "\"";
+
+    /// <summary>
+    /// Wait for this start PID, skip copy if any Anchor Desktop process is
+    /// still running, copy allowlisted files, keep staging on copy failure,
+    /// never taskkill, never touch LocalAppData config.json.
+    /// </summary>
+    public static string BuildHelperScript(
+        int pid,
+        string installDir,
+        string extractDir,
+        string exePath,
+        string localAppData,
+        string[]? args)
+    {
+        var argTail = "";
+        if (args != null)
+        {
+            foreach (var arg in args)
+            {
+                if (string.IsNullOrWhiteSpace(arg)) continue;
+                argTail += " " + QuoteCmd(arg);
+            }
+        }
+
+        var zipPath = StagedZipPath(localAppData);
+        var metaPath = StagedMetaPath(localAppData);
+        var extractExe = Path.Combine(extractDir, ExeFileName);
+        var installExe = Path.Combine(installDir, ExeFileName);
+        var extractSettings = Path.Combine(extractDir, AppSettingsFileName);
+        var installSettings = Path.Combine(installDir, AppSettingsFileName);
+        var extractInstallTxt = Path.Combine(extractDir, InstallTxtFileName);
+        var installInstallTxt = Path.Combine(installDir, InstallTxtFileName);
+        var installConfig = Path.Combine(installDir, ConfigFileName);
+
+        // Wait for this Anchor Desktop PID only. Never taskkill other processes.
+        // If another Anchor Desktop session started, leave the install alone.
+        return $"""
+            @echo off
+            setlocal
+            set "PID={pid}"
+            :wait
+            tasklist /FI "PID eq %PID%" /NH | find "%PID%" >nul
+            if not errorlevel 1 (
+              ping -n 2 127.0.0.1 >nul
+              goto wait
+            )
+            tasklist /FI "IMAGENAME eq {RunningImageName}" /NH | find /I "{RunningImageName}" >nul
+            if not errorlevel 1 goto done
+            if not exist {QuoteCmd(extractExe)} goto start
+            copy /Y {QuoteCmd(extractExe)} {QuoteCmd(installExe)} >nul
+            if errorlevel 1 goto start
+            if exist {QuoteCmd(extractSettings)} copy /Y {QuoteCmd(extractSettings)} {QuoteCmd(installSettings)} >nul
+            if exist {QuoteCmd(extractInstallTxt)} copy /Y {QuoteCmd(extractInstallTxt)} {QuoteCmd(installInstallTxt)} >nul
+            if exist {QuoteCmd(installConfig)} del /F /Q {QuoteCmd(installConfig)} >nul
+            if exist {QuoteCmd(zipPath)} del /F /Q {QuoteCmd(zipPath)} >nul
+            if exist {QuoteCmd(metaPath)} del /F /Q {QuoteCmd(metaPath)} >nul
+            :start
+            if exist {QuoteCmd(exePath)} start "" {QuoteCmd(exePath)}{argTail}
+            :done
+            del /F /Q "%~f0" >nul
+            """;
+    }
 
     private static bool TryReadMeta(JsonElement root, out DesktopReleaseInfo release)
         => TryReadRelease(root, out release);
