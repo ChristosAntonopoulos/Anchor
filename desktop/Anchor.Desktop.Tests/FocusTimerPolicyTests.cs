@@ -126,6 +126,7 @@ public class FocusTimerPolicyTests
         Assert.False(FocusTimerPolicy.AllowKeyboardHook);
         Assert.False(FocusTimerPolicy.AllowMouseHook);
         Assert.False(FocusTimerPolicy.AllowLock);
+        Assert.False(FocusTimerPolicy.AllowBlockingDialog);
         Assert.False(FocusTimerPolicy.CallFocusStart);
         Assert.False(FocusTimerPolicy.CallFocusEnd);
         Assert.False(FocusTimerPolicy.CallFocusFail);
@@ -133,6 +134,25 @@ public class FocusTimerPolicyTests
         Assert.False(FocusTimerPolicy.ClearLock);
         Assert.Equal("phone-lock/config", FocusTimerPolicy.ConfigPath);
         Assert.Equal("Focus time is up.", FocusTimerPolicy.BalloonText);
+    }
+
+    [Fact]
+    public void Failed_start_uses_a_tray_balloon_and_never_invents_a_duration()
+    {
+        Assert.Equal("Can't reach Anchor", FocusTimerPolicy.UnreachableNote);
+        Assert.Equal("No focus duration in phone-lock config", FocusTimerPolicy.MissingDurationNote);
+        Assert.Equal(FocusTimerPolicy.UnreachableNote, FocusTimerPolicy.StartFailureText(configOk: false));
+        Assert.Equal(FocusTimerPolicy.MissingDurationNote, FocusTimerPolicy.StartFailureText(configOk: true));
+        Assert.False(FocusTimerPolicy.TryStartSeconds(config: null, configOk: false, out var seconds));
+        Assert.Equal(0, seconds);
+
+        Assert.True(FocusTimerPolicy.ShouldShowStartFailedBalloon(startFailed: true, cancelledOrDisposed: false));
+        Assert.False(FocusTimerPolicy.ShouldShowStartFailedBalloon(startFailed: true, cancelledOrDisposed: true));
+        Assert.False(FocusTimerPolicy.ShouldShowStartFailedBalloon(startFailed: false, cancelledOrDisposed: false));
+        Assert.False(FocusTimerPolicy.AllowBlockingDialog);
+        Assert.False(FocusTimerPolicy.AllowTopmost);
+        Assert.False(FocusTimerPolicy.AllowOverlay);
+        Assert.False(FocusTimerPolicy.AllowLock);
     }
 
     [Fact]

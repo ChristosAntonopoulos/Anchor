@@ -12,6 +12,7 @@ Install
    Tray → "Start focus timer" starts a local countdown using GET /api/phone-lock/config
    focusSession.defaultMinutes. Remaining time is in a small window and the tray tooltip.
    Close/Stop, Esc, or Alt+F4 ends it. The timer does not lock the PC.
+   If the timer cannot start, a tray balloon says why. It never invents a duration.
 7. Kill switches: Anchor.Desktop.exe --no-home, or create %LOCALAPPDATA%\AnchorDesktop\home.off
 8. Safe-mode start: hold Shift while launching, or run Anchor.Desktop.exe --safe.
    The tray icon starts; the home layer does not attach. Tray → Show home still works.

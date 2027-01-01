@@ -18,6 +18,8 @@ internal static class FocusTimerPolicy
     public const string CloseButtonText = "Close/Stop";
     public const string BalloonTitle = "Focus timer";
     public const string BalloonText = "Focus time is up.";
+    public const string UnreachableNote = "Can't reach Anchor";
+    public const string MissingDurationNote = "No focus duration in phone-lock config";
     public const int BalloonTimeoutMs = 8_000;
     public const int TrayTextMax = 63;
 
@@ -30,6 +32,7 @@ internal static class FocusTimerPolicy
     public const bool AllowKeyboardHook = false;
     public const bool AllowMouseHook = false;
     public const bool AllowLock = false;
+    public const bool AllowBlockingDialog = false;
     public const bool CallFocusStart = false;
     public const bool CallFocusEnd = false;
     public const bool CallFocusFail = false;
@@ -126,4 +129,14 @@ internal static class FocusTimerPolicy
 
     public static bool ShouldShowCompleteBalloon(bool completedNaturally, bool alreadyShown)
         => completedNaturally && !alreadyShown;
+
+    /// <summary>
+    /// A failed start stays a tray balloon. Never invent a duration and never
+    /// open a blocking dialog, overlay, or lock.
+    /// </summary>
+    public static string StartFailureText(bool configOk)
+        => configOk ? MissingDurationNote : UnreachableNote;
+
+    public static bool ShouldShowStartFailedBalloon(bool startFailed, bool cancelledOrDisposed)
+        => startFailed && !cancelledOrDisposed;
 }

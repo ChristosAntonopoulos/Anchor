@@ -96,9 +96,14 @@ internal sealed class FocusTimerService : IDisposable
 
             var config = await _api.GetAsync(FocusTimerPolicy.ConfigPath).ConfigureAwait(true);
             var configOk = config != null;
+            bool cancelled;
+            lock (_gate) cancelled = _disposed || generation != _startGeneration;
+            if (cancelled) return;
+
             if (!FocusTimerPolicy.TryStartSeconds(config, configOk, out var seconds))
             {
                 AppLog.Info("Focus timer not started — no positive defaultMinutes from phone-lock/config");
+                ShowStartFailedBalloon(FocusTimerPolicy.StartFailureText(configOk));
                 return;
             }
 
@@ -116,6 +121,7 @@ internal sealed class FocusTimerService : IDisposable
         catch (Exception ex)
         {
             AppLog.Error("FocusTimer StartAsync", ex);
+            ShowStartFailedBalloon(FocusTimerPolicy.UnreachableNote);
         }
         finally
         {
@@ -203,15 +209,27 @@ internal sealed class FocusTimerService : IDisposable
     }
 
     private void ShowCompleteBalloon()
+        => ShowBalloon(FocusTimerPolicy.BalloonText, "Focus timer complete balloon");
+
+    private void ShowStartFailedBalloon(string text)
+    {
+        bool cancelled;
+        lock (_gate) cancelled = _disposed;
+        if (!FocusTimerPolicy.ShouldShowStartFailedBalloon(startFailed: true, cancelledOrDisposed: cancelled))
+            return;
+        ShowBalloon(text, "Focus timer start-failed balloon");
+    }
+
+    private void ShowBalloon(string text, string log)
     {
         try
         {
             _tray.ShowBalloonTip(
                 FocusTimerPolicy.BalloonTimeoutMs,
                 FocusTimerPolicy.BalloonTitle,
-                FocusTimerPolicy.BalloonText,
+                text,
                 ToolTipIcon.Info);
-            AppLog.Info("Focus timer complete balloon");
+            AppLog.Info(log);
         }
         catch (Exception ex)
         {
