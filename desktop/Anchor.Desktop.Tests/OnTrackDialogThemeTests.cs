@@ -71,6 +71,8 @@ public class OnTrackDialogThemeTests
         Assert.False(OnTrackDialogTheme.AllowTopmost);
         Assert.False(OnTrackDialogTheme.AllowFullscreen);
         Assert.False(OnTrackDialogTheme.AllowOverlay);
+        Assert.False(OnTrackDialogTheme.UseLockOverlayAsOwner);
+        Assert.False(OnTrackDialogTheme.PromptOwnerAllowTopmost);
         Assert.Equal(360, OnTrackDialogTheme.Width);
         Assert.Equal(148, OnTrackDialogTheme.Height);
         Assert.True(OnTrackDialogTheme.StaysSmallAndDismissible());

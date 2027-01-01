@@ -30,6 +30,14 @@ internal static class OnTrackDialogTheme
     public const bool AllowFullscreen = false;
     public const bool AllowOverlay = false;
 
+    /// <summary>
+    /// The Yes/No dialog must not use the lock overlay as its modal owner.
+    /// OverlayForm is TopMost and fullscreen; owning it disables overlay
+    /// Esc/Dismiss, and a non-TopMost dialog can hide behind that overlay.
+    /// </summary>
+    public const bool UseLockOverlayAsOwner = false;
+    public const bool PromptOwnerAllowTopmost = false;
+
     public const string YesAnswer = "yes";
     public const string NoAnswer = "no";
 
@@ -58,7 +66,9 @@ internal static class OnTrackDialogTheme
         => FocusRgb != ButtonRgb && FocusRgb != HoverRgb && FocusRgb != PressedRgb && !IsLight(FocusRgb);
 
     public static bool StaysSmallAndDismissible()
-        => !AllowTopmost && !AllowFullscreen && !AllowOverlay && Width <= 480 && Height <= 200;
+        => !AllowTopmost && !AllowFullscreen && !AllowOverlay
+           && !UseLockOverlayAsOwner && !PromptOwnerAllowTopmost
+           && Width <= 480 && Height <= 200;
 
     /// <summary>
     /// Only DialogResult.Yes records "yes". No, Esc, and window close record "no".

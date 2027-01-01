@@ -281,7 +281,8 @@ internal sealed class TrayAppContext : ApplicationContext
             _remainingSeconds--;
 
         EvaluateOverlay();
-        _onTrack.Tick(_overlay);
+        try { _onTrack.Tick(); }
+        catch (Exception ex) { AppLog.Error("OnTrack.Tick", ex); }
         try { _routineReminders?.Tick(DateTime.Now); }
         catch (Exception ex) { AppLog.Error("RoutineReminder.Tick", ex); }
         try { _focusTimer?.Tick(); }
@@ -681,6 +682,8 @@ internal sealed class TrayAppContext : ApplicationContext
         catch (Exception ex) { AppLog.Error("hang watchdog dispose", ex); }
         _hangWatchdog = null;
         _foreground.Dispose();
+        try { _onTrack.Dispose(); }
+        catch (Exception ex) { AppLog.Error("on-track dispose", ex); }
         _overlay.Close();
         try { _routineReminders?.Dispose(); }
         catch (Exception ex) { AppLog.Error("routine reminders dispose", ex); }
