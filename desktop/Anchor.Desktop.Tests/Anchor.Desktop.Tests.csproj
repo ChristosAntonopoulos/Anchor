@@ -37,6 +37,7 @@
     <Compile Include="..\Anchor.Desktop\Core\DataHubNotify.cs" Link="DataHubNotify.cs" />
     <Compile Include="..\Anchor.Desktop\Launcher\PinDockMenuTheme.cs" Link="PinDockMenuTheme.cs" />
     <Compile Include="..\Anchor.Desktop\Launcher\PinRenameDialogTheme.cs" Link="PinRenameDialogTheme.cs" />
+    <Compile Include="..\Anchor.Desktop\OnTrackDialogTheme.cs" Link="OnTrackDialogTheme.cs" />
     <Compile Include="..\Anchor.Desktop\ShippedAppSettingsSecrets.cs" Link="ShippedAppSettingsSecrets.cs" />
   </ItemGroup>
 </Project>
