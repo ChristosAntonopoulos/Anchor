@@ -65,12 +65,10 @@ internal sealed class ShellWindow : Window
             Content = "×",
             Width = 44,
             FontSize = 18,
-            Background = Brushes.Transparent,
-            Foreground = Brushes.White,
-            BorderThickness = new Thickness(0),
             Cursor = Cursors.Hand,
             ToolTip = "Hide to tray (Esc)"
         };
+        DesktopButtonChrome.Apply(closeBtn);
         closeBtn.Click += (_, _) => HideToTray();
         DockPanel.SetDock(closeBtn, Dock.Right);
         titleBar.Children.Add(closeBtn);

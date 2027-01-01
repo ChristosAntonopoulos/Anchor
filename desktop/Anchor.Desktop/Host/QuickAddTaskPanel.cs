@@ -53,6 +53,7 @@ internal sealed class QuickAddTaskPanel : StackPanel
                 Cursor = Cursors.Hand,
                 Tag = cat
             };
+            DesktopButtonChrome.ApplyCategory(btn);
             btn.Click += (_, _) => SelectCategory(cat);
             _categoryButtons[cat] = btn;
             cats.Children.Add(btn);
@@ -161,12 +162,27 @@ internal sealed class QuickAddTaskPanel : StackPanel
         {
             var on = string.Equals(key, _category, StringComparison.OrdinalIgnoreCase);
             btn.Background = new SolidColorBrush(on
-                ? Color.FromRgb(0x1E, 0x3A, 0x2F)
-                : Color.FromRgb(0x15, 0x1B, 0x24));
+                ? Color.FromRgb(
+                    DesktopButtonTheme.CategorySelectedSurfaceRgb.R,
+                    DesktopButtonTheme.CategorySelectedSurfaceRgb.G,
+                    DesktopButtonTheme.CategorySelectedSurfaceRgb.B)
+                : Color.FromRgb(
+                    DesktopButtonTheme.SurfaceRgb.R,
+                    DesktopButtonTheme.SurfaceRgb.G,
+                    DesktopButtonTheme.SurfaceRgb.B));
             btn.Foreground = new SolidColorBrush(on
-                ? Color.FromRgb(0x6B, 0xCB, 0x8B)
-                : Color.FromRgb(0xE8, 0xEE, 0xF7));
-            btn.BorderBrush = new SolidColorBrush(Color.FromRgb(0x1E, 0x27, 0x33));
+                ? Color.FromRgb(
+                    DesktopButtonTheme.CategorySelectedTextRgb.R,
+                    DesktopButtonTheme.CategorySelectedTextRgb.G,
+                    DesktopButtonTheme.CategorySelectedTextRgb.B)
+                : Color.FromRgb(
+                    DesktopButtonTheme.TextRgb.R,
+                    DesktopButtonTheme.TextRgb.G,
+                    DesktopButtonTheme.TextRgb.B));
+            btn.BorderBrush = new SolidColorBrush(Color.FromRgb(
+                DesktopButtonTheme.BorderRgb.R,
+                DesktopButtonTheme.BorderRgb.G,
+                DesktopButtonTheme.BorderRgb.B));
         }
     }
 
@@ -179,15 +195,17 @@ internal sealed class QuickAddTaskPanel : StackPanel
         _note.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private static Button MakeAction(string label, string tip) => new()
+    private static Button MakeAction(string label, string tip)
     {
-        Content = label,
-        Margin = new Thickness(6, 0, 0, 0),
-        Padding = new Thickness(10, 4, 10, 4),
-        Cursor = Cursors.Hand,
-        ToolTip = tip,
-        Background = new SolidColorBrush(Color.FromRgb(0x15, 0x1B, 0x24)),
-        Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF7)),
-        BorderBrush = new SolidColorBrush(Color.FromRgb(0x1E, 0x27, 0x33))
-    };
+        var btn = new Button
+        {
+            Content = label,
+            Margin = new Thickness(6, 0, 0, 0),
+            Padding = new Thickness(10, 4, 10, 4),
+            Cursor = Cursors.Hand,
+            ToolTip = tip
+        };
+        DesktopButtonChrome.Apply(btn);
+        return btn;
+    }
 }
