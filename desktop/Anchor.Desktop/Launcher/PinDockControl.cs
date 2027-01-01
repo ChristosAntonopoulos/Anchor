@@ -23,9 +23,15 @@ using WpfOpenFileDialog = Microsoft.Win32.OpenFileDialog;
 using WinFormsForm = System.Windows.Forms.Form;
 using WinFormsTextBox = System.Windows.Forms.TextBox;
 using WinFormsButton = System.Windows.Forms.Button;
+using WinFormsPanel = System.Windows.Forms.Panel;
 using WinFormsDialogResult = System.Windows.Forms.DialogResult;
 using WinFormsFormBorderStyle = System.Windows.Forms.FormBorderStyle;
 using WinFormsFormStartPosition = System.Windows.Forms.FormStartPosition;
+using WinFormsFormWindowState = System.Windows.Forms.FormWindowState;
+using WinFormsBorderStyle = System.Windows.Forms.BorderStyle;
+using WinFormsFlatStyle = System.Windows.Forms.FlatStyle;
+using WinFormsDockStyle = System.Windows.Forms.DockStyle;
+using WinFormsColor = System.Drawing.Color;
 
 namespace Anchor.Desktop.Launcher;
 
@@ -260,7 +266,7 @@ internal sealed class PinDockControl : Border
         }));
         menu.Items.Add(MakeItem(PinDockMenuTheme.ItemLabel("#", "Rename"), async () =>
         {
-            var name = Prompt("Rename pin", pin.Label);
+            var name = Prompt(PinRenameDialogTheme.Title, pin.Label);
             if (string.IsNullOrWhiteSpace(name)) return;
             var set = await _store.PatchAsync(pin.Id, new { label = name.Trim() }).ConfigureAwait(true);
             if (set != null) Render(set);
@@ -516,24 +522,78 @@ internal sealed class PinDockControl : Border
         using var form = new WinFormsForm
         {
             Text = title,
-            Width = 360,
-            Height = 140,
+            Width = PinRenameDialogTheme.Width,
+            Height = PinRenameDialogTheme.Height,
             FormBorderStyle = WinFormsFormBorderStyle.FixedDialog,
             StartPosition = WinFormsFormStartPosition.CenterScreen,
             MaximizeBox = false,
             MinimizeBox = false,
-            ShowInTaskbar = false
+            ShowInTaskbar = false,
+            TopMost = PinRenameDialogTheme.AllowTopmost,
+            WindowState = WinFormsFormWindowState.Normal,
+            BackColor = WinColor(PinRenameDialogTheme.FormRgb),
+            ForeColor = WinColor(PinRenameDialogTheme.TextRgb)
         };
-        var box = new WinFormsTextBox { Left = 12, Top = 16, Width = 320, Text = value };
-        var ok = new WinFormsButton { Text = "OK", Left = 160, Top = 56, DialogResult = WinFormsDialogResult.OK, Width = 80 };
-        var cancel = new WinFormsButton { Text = "Cancel", Left = 252, Top = 56, DialogResult = WinFormsDialogResult.Cancel, Width = 80 };
-        form.Controls.Add(box);
+
+        var boxHost = new WinFormsPanel
+        {
+            Left = 12,
+            Top = 16,
+            Width = 320,
+            Height = 24,
+            BackColor = WinColor(PinRenameDialogTheme.BorderRgb),
+            Padding = new System.Windows.Forms.Padding(1)
+        };
+        var box = new WinFormsTextBox
+        {
+            Dock = WinFormsDockStyle.Fill,
+            Text = value,
+            BorderStyle = WinFormsBorderStyle.None,
+            BackColor = WinColor(PinRenameDialogTheme.TextBoxRgb),
+            ForeColor = WinColor(PinRenameDialogTheme.TextRgb)
+        };
+        box.GotFocus += (_, _) => boxHost.BackColor = WinColor(PinRenameDialogTheme.FocusRgb);
+        box.LostFocus += (_, _) => boxHost.BackColor = WinColor(PinRenameDialogTheme.BorderRgb);
+        boxHost.Controls.Add(box);
+
+        var ok = CreateDialogButton(PinRenameDialogTheme.OkLabel, 160, WinFormsDialogResult.OK);
+        var cancel = CreateDialogButton(PinRenameDialogTheme.CancelLabel, 252, WinFormsDialogResult.Cancel);
+        form.Controls.Add(boxHost);
         form.Controls.Add(ok);
         form.Controls.Add(cancel);
         form.AcceptButton = ok;
         form.CancelButton = cancel;
-        return form.ShowDialog() == WinFormsDialogResult.OK ? box.Text : null;
+        return PinRenameDialogTheme.ResultFromDialog(
+            form.ShowDialog() == WinFormsDialogResult.OK,
+            box.Text);
     }
+
+    private static WinFormsButton CreateDialogButton(string text, int left, WinFormsDialogResult result)
+    {
+        var button = new WinFormsButton
+        {
+            Text = text,
+            Left = left,
+            Top = 56,
+            Width = 80,
+            DialogResult = result,
+            FlatStyle = WinFormsFlatStyle.Flat,
+            BackColor = WinColor(PinRenameDialogTheme.ButtonRgb),
+            ForeColor = WinColor(PinRenameDialogTheme.TextRgb),
+            UseVisualStyleBackColor = false,
+            TabStop = true
+        };
+        button.FlatAppearance.BorderColor = WinColor(PinRenameDialogTheme.BorderRgb);
+        button.FlatAppearance.BorderSize = 1;
+        button.FlatAppearance.MouseOverBackColor = WinColor(PinRenameDialogTheme.HoverRgb);
+        button.FlatAppearance.MouseDownBackColor = WinColor(PinRenameDialogTheme.PressedRgb);
+        button.GotFocus += (_, _) => button.FlatAppearance.BorderColor = WinColor(PinRenameDialogTheme.FocusRgb);
+        button.LostFocus += (_, _) => button.FlatAppearance.BorderColor = WinColor(PinRenameDialogTheme.BorderRgb);
+        return button;
+    }
+
+    private static WinFormsColor WinColor((byte R, byte G, byte B) rgb)
+        => WinFormsColor.FromArgb(rgb.R, rgb.G, rgb.B);
 
     private void ShowToast(string message)
     {
