@@ -105,6 +105,7 @@ internal sealed class HomeLayerWindow : Window
             Margin = new Thickness(24, 24, 24, 8),
             Content = _grid
         };
+        DesktopScrollBarChrome.Apply(scroll);
         content.Children.Add(scroll);
 
         var overlay = new Grid();

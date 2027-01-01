@@ -22,6 +22,7 @@
     <Compile Include="..\Anchor.Desktop\TrayMenuFonts.cs" Link="TrayMenuFonts.cs" />
     <Compile Include="..\Anchor.Desktop\TrayMenuTheme.cs" Link="TrayMenuTheme.cs" />
     <Compile Include="..\Anchor.Desktop\DesktopButtonTheme.cs" Link="DesktopButtonTheme.cs" />
+    <Compile Include="..\Anchor.Desktop\DesktopScrollBarTheme.cs" Link="DesktopScrollBarTheme.cs" />
     <Compile Include="..\Anchor.Desktop\JsonUtil.cs" Link="JsonUtil.cs" />
     <Compile Include="..\Anchor.Desktop\Core\TodayScheduleParser.cs" Link="TodayScheduleParser.cs" />
     <Compile Include="..\Anchor.Desktop\Core\TodayHabitsParser.cs" Link="TodayHabitsParser.cs" />
