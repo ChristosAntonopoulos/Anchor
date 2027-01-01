@@ -20,10 +20,17 @@ Install
 8. Safe-mode start: hold Shift while launching, or run Anchor.Desktop.exe --safe.
    The tray icon starts; the home layer does not attach. Tray → Show home still works.
    Safe-mode does not offer or start the focus timer or the launcher.
-9. Exit fully from the tray menu.
-10. PC lock overlay is OFF by default. Tray → "Enforce PC lock" is the explicit opt-in.
+   Safe-mode does not check, download, or apply a staged desktop update.
+9. On a normal start, Anchor Desktop reads updateCheckMin from
+   GET /api/desktop/shell-config and, when that value is a positive number,
+   checks GET /api/desktop/release. A newer versionCode is downloaded and
+   verified into %LOCALAPPDATA%\AnchorDesktop\updates. The running install
+   is not replaced mid-session. The staged zip applies at the beginning of
+   the next normal start. LocalAppData config.json is kept.
+10. Exit fully from the tray menu.
+11. PC lock overlay is OFF by default. Tray → "Enforce PC lock" is the explicit opt-in.
     If the overlay appears, Esc, Dismiss, or Alt+F4 returns to Windows immediately.
-11. Emergency exit: Ctrl+Alt+Shift+Q closes Anchor Desktop immediately.
+12. Emergency exit: Ctrl+Alt+Shift+Q closes Anchor Desktop immediately.
 
 API
 - Default API: http://185.193.66.50:31247/api

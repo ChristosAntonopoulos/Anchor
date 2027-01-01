@@ -34,6 +34,7 @@
     <Compile Include="..\Anchor.Desktop\Core\RoutineReminderPolicy.cs" Link="RoutineReminderPolicy.cs" />
     <Compile Include="..\Anchor.Desktop\Core\FocusTimerPolicy.cs" Link="FocusTimerPolicy.cs" />
     <Compile Include="..\Anchor.Desktop\Core\LauncherHotkeyPolicy.cs" Link="LauncherHotkeyPolicy.cs" />
+    <Compile Include="..\Anchor.Desktop\Core\StagedUpdatePolicy.cs" Link="StagedUpdatePolicy.cs" />
     <Compile Include="..\Anchor.Desktop\Core\DataHubNotify.cs" Link="DataHubNotify.cs" />
     <Compile Include="..\Anchor.Desktop\Launcher\PinDockMenuTheme.cs" Link="PinDockMenuTheme.cs" />
     <Compile Include="..\Anchor.Desktop\Launcher\PinRenameDialogTheme.cs" Link="PinRenameDialogTheme.cs" />
