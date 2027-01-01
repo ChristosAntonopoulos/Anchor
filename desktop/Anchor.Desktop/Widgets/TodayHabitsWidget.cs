@@ -82,6 +82,7 @@ internal sealed class TodayHabitsWidget : IWidget
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = _list
         };
+        DesktopScrollBarChrome.Apply(scroll);
         root.Children.Add(scroll);
 
         _sub = context.DataHub.Subscribe("/api/discipline", Manifest.DefaultRefreshSec ?? 60, OnData);

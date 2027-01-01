@@ -98,6 +98,7 @@ internal sealed class ShellWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = body
         };
+        DesktopScrollBarChrome.Apply(scroll);
         DockPanel.SetDock(titleBar, Dock.Top);
         _root.Children.Add(titleBar);
         _root.Children.Add(scroll);

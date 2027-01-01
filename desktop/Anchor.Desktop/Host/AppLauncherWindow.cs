@@ -64,6 +64,7 @@ internal sealed class AppLauncherWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = _list
         };
+        DesktopScrollBarChrome.Apply(scroll);
 
         var close = new Button
         {

@@ -66,6 +66,7 @@ internal sealed class TodayScheduleWidget : IWidget
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = _list
         };
+        DesktopScrollBarChrome.Apply(scroll);
         root.Children.Add(scroll);
 
         var refresh = Manifest.DefaultRefreshSec ?? 60;
