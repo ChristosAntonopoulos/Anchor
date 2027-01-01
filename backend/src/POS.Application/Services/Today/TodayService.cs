@@ -17,6 +17,7 @@ using POS.Core.Entities.Diet;
 using POS.Core.Entities.Discipline;
 using POS.Core.Entities.Schedule;
 using POS.Core.Entities.Tasks;
+using POS.Core.Schedule;
 using POS.Infrastructure.Data;
 using static POS.Core.Entities.Deadlines.DeadlineStatus;
 
@@ -237,8 +238,11 @@ public class TodayService
             todayResponse.Diet = new DietEntryDto();
         }
 
-        // Get current schedule block (first block that hasn't ended)
-        var now = DateTime.UtcNow;
+        // Current block uses the user's local clock. Schedule start/end are
+        // wall-clock HH:mm; comparing them to UTC TimeOfDay leaves currentBlock
+        // empty for most of the local day (Athens 10:02 is 08:02 UTC).
+        var timeZone = await _dayClock.GetTimeZoneInfoAsync(userId);
+        var localTime = ScheduleCurrentBlock.LocalTimeOfDay(DateTime.UtcNow, timeZone);
         var scheduleBlocksFilter = Builders<ScheduleBlockInstance>.Filter.And(
             Builders<ScheduleBlockInstance>.Filter.Eq(sb => sb.UserId, userId),
             Builders<ScheduleBlockInstance>.Filter.Eq(sb => sb.Date, today)
@@ -246,13 +250,7 @@ public class TodayService
         var scheduleBlocks = await _context.ScheduleBlockInstances.Find(scheduleBlocksFilter).ToListAsync();
         
         var currentBlock = scheduleBlocks
-            .Where(sb => 
-            {
-                var startTime = TimeSpan.Parse(sb.StartTime);
-                var endTime = TimeSpan.Parse(sb.EndTime);
-                var currentTime = now.TimeOfDay;
-                return startTime <= currentTime && endTime > currentTime;
-            })
+            .Where(sb => ScheduleCurrentBlock.ContainsLocalTime(sb.StartTime, sb.EndTime, localTime))
             .OrderBy(sb => sb.StartTime)
             .FirstOrDefault();
         
