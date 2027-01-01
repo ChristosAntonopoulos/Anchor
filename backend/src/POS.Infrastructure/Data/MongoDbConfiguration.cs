@@ -304,6 +304,29 @@ public static class MongoDbConfiguration
             new CreateIndexModel<POS.Core.Entities.Money.WalletSpend>(
                 Builders<POS.Core.Entities.Money.WalletSpend>.IndexKeys.Ascending(x => x.UserId).Ascending(x => x.SourceNotificationId),
                 new CreateIndexOptions { Unique = true }));
+        walletSpendsCollection.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Money.WalletSpend>(
+                Builders<POS.Core.Entities.Money.WalletSpend>.IndexKeys.Ascending(x => x.UserId).Ascending(x => x.CategoryId)));
+
+        var moneyCategoriesCollection = database.GetCollection<POS.Core.Entities.Money.MoneyCategory>("moneyCategories");
+        moneyCategoriesCollection.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Money.MoneyCategory>(
+                Builders<POS.Core.Entities.Money.MoneyCategory>.IndexKeys.Ascending(x => x.UserId).Ascending(x => x.SortOrder)));
+
+        var merchantRulesCollection = database.GetCollection<POS.Core.Entities.Money.MerchantRule>("merchantRules");
+        merchantRulesCollection.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Money.MerchantRule>(
+                Builders<POS.Core.Entities.Money.MerchantRule>.IndexKeys.Ascending(x => x.UserId).Ascending(x => x.Pattern),
+                new CreateIndexOptions { Unique = true }));
+
+        var envelopeAssignmentsCollection = database.GetCollection<POS.Core.Entities.Money.EnvelopeAssignment>("envelopeAssignments");
+        envelopeAssignmentsCollection.Indexes.CreateOne(
+            new CreateIndexModel<POS.Core.Entities.Money.EnvelopeAssignment>(
+                Builders<POS.Core.Entities.Money.EnvelopeAssignment>.IndexKeys
+                    .Ascending(x => x.UserId)
+                    .Ascending(x => x.Month)
+                    .Ascending(x => x.CategoryId),
+                new CreateIndexOptions { Unique = true }));
 
         // DayStartPlans indexes - compound unique index on UserId and Date
         var dayStartPlansCollection = database.GetCollection<POS.Core.Entities.AIBrief.DayStartPlan>("dayStartPlans");

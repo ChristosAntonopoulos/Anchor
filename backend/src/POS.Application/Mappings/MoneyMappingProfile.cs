@@ -26,6 +26,7 @@ public class MoneyMappingProfile : Profile
             .ForMember(dest => dest.UpdatedAt, opt => opt.Ignore());
 
         CreateMap<WalletSpend, WalletSpendDto>()
-            .ForMember(dest => dest.Date, opt => opt.MapFrom(src => src.Date.ToString("yyyy-MM-dd")));
+            .ForMember(dest => dest.Date, opt => opt.MapFrom(src => src.Date.ToString("yyyy-MM-dd")))
+            .ForMember(dest => dest.Source, opt => opt.MapFrom(src => string.IsNullOrWhiteSpace(src.Source) ? "wallet" : src.Source));
     }
 }

@@ -16,10 +16,12 @@ namespace POS.Api.Controllers;
 public class MoneyController : BaseController
 {
     private readonly MoneyService _moneyService;
+    private readonly MoneyLedgerService _ledger;
 
-    public MoneyController(MoneyService moneyService)
+    public MoneyController(MoneyService moneyService, MoneyLedgerService ledger)
     {
         _moneyService = moneyService;
+        _ledger = ledger;
     }
 
     /// <summary>
@@ -148,5 +150,177 @@ public class MoneyController : BaseController
         var userId = GetUserId();
         var spend = await _moneyService.CreateWalletSpendAsync(request, userId);
         return Success(spend);
+    }
+
+    [HttpGet("categories")]
+    [SwaggerOperation(OperationId = "Money_ListCategories", Summary = "List money categories")]
+    [ProducesResponseType(typeof(ApiResponse<List<MoneyCategoryDto>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListCategories([FromQuery] bool includeArchived = false)
+    {
+        var items = await _ledger.ListCategoriesAsync(GetUserId(), includeArchived);
+        return Success(items);
+    }
+
+    [HttpGet("categories/{id}")]
+    [ProducesResponseType(typeof(ApiResponse<MoneyCategoryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetCategory(string id)
+    {
+        var item = await _ledger.GetCategoryAsync(id, GetUserId());
+        return item == null ? NotFound("Category not found") : Success(item);
+    }
+
+    [HttpPost("categories")]
+    [ProducesResponseType(typeof(ApiResponse<MoneyCategoryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CreateCategory([FromBody] CreateMoneyCategoryRequest request)
+    {
+        var item = await _ledger.CreateCategoryAsync(request, GetUserId());
+        return Success(item);
+    }
+
+    [HttpPut("categories/{id}")]
+    [ProducesResponseType(typeof(ApiResponse<MoneyCategoryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateCategory(string id, [FromBody] UpdateMoneyCategoryRequest request)
+    {
+        var item = await _ledger.UpdateCategoryAsync(id, request, GetUserId());
+        return item == null ? NotFound("Category not found") : Success(item);
+    }
+
+    [HttpDelete("categories/{id}")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteCategory(string id)
+    {
+        var archived = await _ledger.ArchiveCategoryAsync(id, GetUserId());
+        return archived ? Success("Category archived") : NotFound("Category not found");
+    }
+
+    [HttpGet("rules")]
+    [SwaggerOperation(OperationId = "Money_ListRules", Summary = "List merchant rules")]
+    [ProducesResponseType(typeof(ApiResponse<List<MerchantRuleDto>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListRules()
+    {
+        var items = await _ledger.ListRulesAsync(GetUserId());
+        return Success(items);
+    }
+
+    [HttpGet("rules/{id}")]
+    [ProducesResponseType(typeof(ApiResponse<MerchantRuleDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetRule(string id)
+    {
+        var item = await _ledger.GetRuleAsync(id, GetUserId());
+        return item == null ? NotFound("Rule not found") : Success(item);
+    }
+
+    [HttpPost("rules")]
+    [ProducesResponseType(typeof(ApiResponse<MerchantRuleDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CreateRule([FromBody] CreateMerchantRuleRequest request)
+    {
+        var item = await _ledger.CreateRuleAsync(request, GetUserId());
+        return Success(item);
+    }
+
+    [HttpPut("rules/{id}")]
+    [ProducesResponseType(typeof(ApiResponse<MerchantRuleDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateRule(string id, [FromBody] UpdateMerchantRuleRequest request)
+    {
+        var item = await _ledger.UpdateRuleAsync(id, request, GetUserId());
+        return item == null ? NotFound("Rule not found") : Success(item);
+    }
+
+    [HttpDelete("rules/{id}")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteRule(string id)
+    {
+        var deleted = await _ledger.DeleteRuleAsync(id, GetUserId());
+        return deleted ? Success("Rule deleted") : NotFound("Rule not found");
+    }
+
+    [HttpGet("spends")]
+    [SwaggerOperation(OperationId = "Money_ListSpends", Summary = "List spends")]
+    [ProducesResponseType(typeof(ApiResponse<List<WalletSpendDto>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListSpends([FromQuery] string? month = null, [FromQuery] bool uncategorised = false)
+    {
+        var items = await _ledger.ListSpendsAsync(GetUserId(), month, uncategorised);
+        return Success(items);
+    }
+
+    [HttpGet("spends/{id}")]
+    [ProducesResponseType(typeof(ApiResponse<WalletSpendDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetSpend(string id)
+    {
+        var item = await _ledger.GetSpendAsync(id, GetUserId());
+        return item == null ? NotFound("Spend not found") : Success(item);
+    }
+
+    [HttpPost("expense")]
+    [SwaggerOperation(OperationId = "Money_CreateManualExpense", Summary = "Create a manual expense")]
+    [ProducesResponseType(typeof(ApiResponse<WalletSpendDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CreateManualExpense([FromBody] CreateManualExpenseRequest request)
+    {
+        var item = await _ledger.CreateManualExpenseAsync(request, GetUserId());
+        return Success(item);
+    }
+
+    [HttpPut("spends/{id}")]
+    [ProducesResponseType(typeof(ApiResponse<WalletSpendDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateSpend(string id, [FromBody] UpdateSpendRequest request)
+    {
+        var item = await _ledger.UpdateSpendAsync(id, request, GetUserId());
+        return item == null ? NotFound("Spend not found") : Success(item);
+    }
+
+    [HttpPost("spends/{id}/categorise")]
+    [ProducesResponseType(typeof(ApiResponse<WalletSpendDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CategoriseSpend(string id, [FromBody] CategoriseSpendRequest request)
+    {
+        var item = await _ledger.CategoriseSpendAsync(id, request, GetUserId());
+        return item == null ? NotFound("Spend not found") : Success(item);
+    }
+
+    [HttpDelete("spends/{id}")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteSpend(string id)
+    {
+        var deleted = await _ledger.DeleteSpendAsync(id, GetUserId());
+        return deleted ? Success("Spend deleted") : NotFound("Spend not found");
+    }
+
+    [HttpGet("envelopes")]
+    [SwaggerOperation(OperationId = "Money_GetEnvelopes", Summary = "Get envelope budget for a month")]
+    [ProducesResponseType(typeof(ApiResponse<EnvelopeMonthDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetEnvelopes([FromQuery] string? month = null)
+    {
+        var item = await _ledger.GetEnvelopesAsync(GetUserId(), month);
+        return Success(item);
+    }
+
+    [HttpPost("envelopes/assign")]
+    [SwaggerOperation(OperationId = "Money_AssignEnvelope", Summary = "Set assigned amount for a category this month")]
+    [ProducesResponseType(typeof(ApiResponse<EnvelopeMonthDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AssignEnvelope([FromBody] AssignEnvelopeRequest request)
+    {
+        var item = await _ledger.AssignAsync(request, GetUserId());
+        return Success(item);
+    }
+
+    [HttpPost("envelopes/move")]
+    [SwaggerOperation(OperationId = "Money_MoveEnvelope", Summary = "Move money between envelopes")]
+    [ProducesResponseType(typeof(ApiResponse<EnvelopeMonthDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> MoveEnvelope([FromBody] MoveEnvelopeRequest request)
+    {
+        var item = await _ledger.MoveAsync(request, GetUserId());
+        return Success(item);
     }
 }

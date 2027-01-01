@@ -41,7 +41,7 @@ public class MoneySeeder
             Date = incomeDate,
             Source = "Client A",
             Amount = 420,
-            Currency = "USD",
+            Currency = "EUR",
             CreatedAt = DateTime.UtcNow
         };
 
