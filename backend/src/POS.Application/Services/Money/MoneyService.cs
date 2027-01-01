@@ -31,7 +31,7 @@ public class MoneyService
     {
         _logger.LogInformation("Getting money summary for user {UserId}", userId);
         
-        var now = DateTime.UtcNow;
+        var now = MoneyDates.AthensToday();
         var startOfMonth = new DateTime(now.Year, now.Month, 1);
         var endOfMonth = startOfMonth.AddMonths(1).AddDays(-1);
         
@@ -199,19 +199,25 @@ public class MoneyService
         var existing = await FindSpendBySourceAsync(userId, request.SourceNotificationId);
         if (existing != null)
         {
+            await CorrectWalletSpendDateAsync(existing, ResolveWalletSpendDate(request).ToString("yyyy-MM-dd"));
+            existing = await FindSpendBySourceAsync(userId, request.SourceNotificationId) ?? existing;
             return _mapper.Map<WalletSpendDto>(existing);
         }
 
+        var spendDate = ResolveWalletSpendDate(request);
+        var categoryId = await MatchMerchantCategoryAsync(userId, request.Merchant);
         var spend = new WalletSpend
         {
             UserId = userId,
-            Date = DateTime.Parse(request.Date),
+            Date = spendDate,
             Merchant = request.Merchant,
             Amount = request.Amount,
             Currency = string.IsNullOrWhiteSpace(request.Currency) ? "EUR" : request.Currency.ToUpperInvariant(),
             SourceNotificationId = request.SourceNotificationId,
             PackageName = request.PackageName,
-            RawText = request.RawText
+            RawText = request.RawText,
+            CategoryId = categoryId,
+            Source = "wallet"
         };
 
         try
@@ -239,6 +245,13 @@ public class MoneyService
             var parsed = WalletSpendParser.TryParse(notification);
             if (parsed == null)
             {
+                return;
+            }
+
+            var existing = await FindSpendBySourceAsync(userId, parsed.SourceNotificationId);
+            if (existing != null)
+            {
+                await CorrectWalletSpendDateAsync(existing, parsed.Date);
                 return;
             }
 
@@ -290,5 +303,52 @@ public class MoneyService
             Builders<WalletSpend>.Filter.Eq(s => s.SourceNotificationId, sourceNotificationId)
         );
         return await _context.WalletSpends.Find(filter).FirstOrDefaultAsync();
+    }
+
+    private static DateTime ResolveWalletSpendDate(CreateWalletSpendRequest request)
+    {
+        if (MoneyDates.TryParseSourceTimestamp(request.SourceNotificationId, out var utc))
+        {
+            return MoneyDates.ToAthensLocalDate(utc);
+        }
+
+        if (MoneyDates.IsDay(request.Date))
+        {
+            return MoneyDates.ParseDay(request.Date);
+        }
+
+        return DateTime.Parse(request.Date).Date;
+    }
+
+    private async Task CorrectWalletSpendDateAsync(WalletSpend existing, string athensDay)
+    {
+        if (!MoneyDates.IsDay(athensDay))
+        {
+            return;
+        }
+
+        var corrected = MoneyDates.ParseDay(athensDay);
+        if (existing.Date.Date == corrected)
+        {
+            return;
+        }
+
+        await _context.WalletSpends.UpdateOneAsync(
+            Builders<WalletSpend>.Filter.Eq(s => s.Id, existing.Id),
+            Builders<WalletSpend>.Update.Set(s => s.Date, corrected).Set(s => s.UpdatedAt, DateTime.UtcNow));
+    }
+
+    private async Task<string?> MatchMerchantCategoryAsync(string userId, string merchant)
+    {
+        var pattern = MerchantNormalizer.Normalize(merchant);
+        if (pattern.Length == 0)
+        {
+            return null;
+        }
+
+        var rule = await _context.MerchantRules
+            .Find(r => r.UserId == userId && r.Pattern == pattern)
+            .FirstOrDefaultAsync();
+        return rule?.CategoryId;
     }
 }

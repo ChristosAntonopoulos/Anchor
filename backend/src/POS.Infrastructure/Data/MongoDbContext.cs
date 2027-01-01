@@ -89,6 +89,12 @@ public class MongoDbContext
         _database.GetCollection<IncomeEntry>("incomeEntries");
     public IMongoCollection<WalletSpend> WalletSpends =>
         _database.GetCollection<WalletSpend>("walletSpends");
+    public IMongoCollection<MoneyCategory> MoneyCategories =>
+        _database.GetCollection<MoneyCategory>("moneyCategories");
+    public IMongoCollection<MerchantRule> MerchantRules =>
+        _database.GetCollection<MerchantRule>("merchantRules");
+    public IMongoCollection<EnvelopeAssignment> EnvelopeAssignments =>
+        _database.GetCollection<EnvelopeAssignment>("envelopeAssignments");
     public IMongoCollection<MoneyInsight> MoneyInsights =>
         _database.GetCollection<MoneyInsight>("moneyInsights");
 

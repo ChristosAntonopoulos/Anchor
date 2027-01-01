@@ -48,6 +48,10 @@ public class DataSeeder
             await _context.WeeklyReviews.DeleteManyAsync(Builders<WeeklyReview>.Filter.Empty);
             await _context.Deadlines.DeleteManyAsync(Builders<Deadline>.Filter.Empty);
             await _context.IncomeEntries.DeleteManyAsync(Builders<IncomeEntry>.Filter.Empty);
+            await _context.WalletSpends.DeleteManyAsync(Builders<WalletSpend>.Filter.Empty);
+            await _context.MoneyCategories.DeleteManyAsync(Builders<MoneyCategory>.Filter.Empty);
+            await _context.MerchantRules.DeleteManyAsync(Builders<MerchantRule>.Filter.Empty);
+            await _context.EnvelopeAssignments.DeleteManyAsync(Builders<EnvelopeAssignment>.Filter.Empty);
             await _context.DietEntries.DeleteManyAsync(Builders<DietEntry>.Filter.Empty);
             await _context.DisciplineEntries.DeleteManyAsync(Builders<DisciplineEntry>.Filter.Empty);
             await _context.HabitDefinitions.DeleteManyAsync(Builders<HabitDefinition>.Filter.Empty);
@@ -103,6 +107,10 @@ public class DataSeeder
             
             // Money (IncomeEntry)
             await _context.IncomeEntries.DeleteManyAsync(Builders<IncomeEntry>.Filter.Eq(i => i.UserId, userId));
+            await _context.WalletSpends.DeleteManyAsync(Builders<WalletSpend>.Filter.Eq(s => s.UserId, userId));
+            await _context.MoneyCategories.DeleteManyAsync(Builders<MoneyCategory>.Filter.Eq(c => c.UserId, userId));
+            await _context.MerchantRules.DeleteManyAsync(Builders<MerchantRule>.Filter.Eq(r => r.UserId, userId));
+            await _context.EnvelopeAssignments.DeleteManyAsync(Builders<EnvelopeAssignment>.Filter.Eq(a => a.UserId, userId));
             
             // Diet
             await _context.DietEntries.DeleteManyAsync(Builders<DietEntry>.Filter.Eq(d => d.UserId, userId));

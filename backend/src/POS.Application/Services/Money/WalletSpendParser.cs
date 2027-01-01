@@ -97,7 +97,7 @@ public static class WalletSpendParser
         }
 
         return new ParsedWalletSpend(
-            notification.PostTime.ToUniversalTime().ToString("yyyy-MM-dd"),
+            MoneyDates.ToAthensDayString(notification.PostTime),
             ExtractMerchant(notification.Title, raw),
             money.Value.Amount,
             money.Value.Currency,
