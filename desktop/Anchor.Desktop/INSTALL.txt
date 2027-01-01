@@ -13,10 +13,13 @@ Install
    focusSession.defaultMinutes. Remaining time is in a small window and the tray tooltip.
    Close/Stop, Esc, or Alt+F4 ends it. The timer does not lock the PC.
    If the timer cannot start, a tray balloon says why. It never invents a duration.
+   Tray → "Open launcher" opens a small pin list. Closing it, Esc, or Alt+F4 dismisses it.
+   When GET /api/desktop/shell-config launcher.enabled is true, launcher.hotkey is
+   registered with RegisterHotKey and opens the same window. Default enabled is false.
 7. Kill switches: Anchor.Desktop.exe --no-home, or create %LOCALAPPDATA%\AnchorDesktop\home.off
 8. Safe-mode start: hold Shift while launching, or run Anchor.Desktop.exe --safe.
    The tray icon starts; the home layer does not attach. Tray → Show home still works.
-   Safe-mode does not offer or start the focus timer.
+   Safe-mode does not offer or start the focus timer or the launcher.
 9. Exit fully from the tray menu.
 10. PC lock overlay is OFF by default. Tray → "Enforce PC lock" is the explicit opt-in.
     If the overlay appears, Esc, Dismiss, or Alt+F4 returns to Windows immediately.

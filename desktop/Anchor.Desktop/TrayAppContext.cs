@@ -28,6 +28,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly HomeLayerController _home;
     private RoutineReminderService? _routineReminders;
     private FocusTimerService? _focusTimer;
+    private AppLauncherHotkeyService? _appLauncher;
 
     private HashSet<string> _allowlist = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _capLocked = new(StringComparer.OrdinalIgnoreCase);
@@ -111,6 +112,10 @@ internal sealed class TrayAppContext : ApplicationContext
         // Safe-mode must not offer or start the local focus timer.
         if (!Program.SafeMode)
             _focusTimer = new FocusTimerService(_api, _tray, Program.SafeCli, Program.ShiftHeldAtStart);
+
+        // Safe-mode must not register the launcher hotkey or open the launcher.
+        if (!Program.SafeMode)
+            _appLauncher = new AppLauncherHotkeyService(_api, _pins, Program.SafeCli, Program.ShiftHeldAtStart);
 
         _foreground.SyncContext = SynchronizationContext.Current;
         _foreground.Start();
@@ -198,6 +203,8 @@ internal sealed class TrayAppContext : ApplicationContext
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.OpenFolder, "Show Anchor", "▣"), null, (_, _) => _home.ShowWindowMode());
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Pin, "Pin current app", "*"), null, (_, _) => _ = _home.PinCurrentAppAsync());
             menu.Items.Add(UiGlyphs.Tray(UiGlyphs.Add, "Quick add task", "+"), null, (_, _) => _home.OpenQuickAdd());
+            if (_appLauncher is { Enabled: true })
+                menu.Items.Add(UiGlyphs.Tray(UiGlyphs.OpenFile, LauncherHotkeyPolicy.OpenMenuText, ">"), null, (_, _) => OpenAppLauncher());
             if (_focusTimer is { Enabled: true })
             {
                 if (_focusTimer.Running)
@@ -623,6 +630,12 @@ internal sealed class TrayAppContext : ApplicationContext
         UpdateTrayText();
     }
 
+    private void OpenAppLauncher()
+    {
+        try { _appLauncher?.OpenFromTray(); }
+        catch (Exception ex) { AppLog.Error("OpenAppLauncher", ex); }
+    }
+
     /// <summary>
     /// Ctrl+Alt+Shift+Q: hide any cover immediately and end the process.
     /// A 1.5s failsafe still exits if graceful shutdown hangs.
@@ -636,6 +649,8 @@ internal sealed class TrayAppContext : ApplicationContext
         try { _overlay.Hide(); } catch { /* ignore */ }
         try { _home.ExitHomeLayer(); } catch { /* ignore */ }
         try { _focusTimer?.Stop(); } catch { /* ignore */ }
+        try { _appLauncher?.Dispose(); } catch { /* ignore */ }
+        _appLauncher = null;
 
         _ = Task.Run(async () =>
         {
@@ -673,6 +688,9 @@ internal sealed class TrayAppContext : ApplicationContext
         try { _focusTimer?.Dispose(); }
         catch (Exception ex) { AppLog.Error("focus timer dispose", ex); }
         _focusTimer = null;
+        try { _appLauncher?.Dispose(); }
+        catch (Exception ex) { AppLog.Error("app launcher dispose", ex); }
+        _appLauncher = null;
         _tray.Visible = false;
         _tray.Dispose();
         try { _home.Dispose(); }
