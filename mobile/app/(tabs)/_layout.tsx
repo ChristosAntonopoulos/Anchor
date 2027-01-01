@@ -80,11 +80,18 @@ export default function TabLayout() {
           }}
         />
         <Tabs.Screen
+          name="money"
+          options={{
+            title: 'Money',
+            tabBarLabel: 'Money',
+            tabBarIcon: ({ size, color }) => <AppIcon name="goals" size={size} color={color} />,
+          }}
+        />
+        <Tabs.Screen
           name="cbt"
           options={{
             title: 'Check-in',
-            tabBarLabel: 'Check-in',
-            tabBarIcon: ({ size, color }) => <AppIcon name="mood" size={size} color={color} />,
+            href: null,
           }}
         />
         <Tabs.Screen
