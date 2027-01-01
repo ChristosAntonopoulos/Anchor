@@ -17,6 +17,7 @@ internal sealed class WidgetHostControl : Border
     private readonly MessageBus _bus;
     private readonly QuickAddTaskService? _quickAdd;
     private readonly HabitCheckOffService? _habitCheck;
+    private readonly TaskCheckOffService? _taskCheck;
     private IWidget? _widget;
     private int _failures;
     private bool _disabled;
@@ -29,13 +30,15 @@ internal sealed class WidgetHostControl : Border
         DataHub dataHub,
         MessageBus bus,
         QuickAddTaskService? quickAdd = null,
-        HabitCheckOffService? habitCheck = null)
+        HabitCheckOffService? habitCheck = null,
+        TaskCheckOffService? taskCheck = null)
     {
         _registry = registry;
         _dataHub = dataHub;
         _bus = bus;
         _quickAdd = quickAdd;
         _habitCheck = habitCheck;
+        _taskCheck = taskCheck;
         Background = new SolidColorBrush(Color.FromRgb(0x15, 0x1B, 0x24));
         CornerRadius = new CornerRadius(12);
         Padding = new Thickness(0);
@@ -78,7 +81,7 @@ internal sealed class WidgetHostControl : Border
             }
 
             _widget = widget;
-            var ctx = new WidgetContext(_instanceId, _settings, _dataHub, _bus, _quickAdd, _habitCheck, msg => AppLog.Info($"[{_instanceId}] {msg}"));
+            var ctx = new WidgetContext(_instanceId, _settings, _dataHub, _bus, _quickAdd, _habitCheck, _taskCheck, msg => AppLog.Info($"[{_instanceId}] {msg}"));
             var view = await _widget.InitializeAsync(ctx, ct).ConfigureAwait(true);
             Child = view;
             _failures = 0;
@@ -150,6 +153,7 @@ internal sealed class WidgetHostControl : Border
         MessageBus bus,
         QuickAddTaskService? quickAdd,
         HabitCheckOffService? habitCheck,
+        TaskCheckOffService? taskCheck,
         Action<string> log) : IWidgetContext
     {
         public string InstanceId { get; } = instanceId;
@@ -158,6 +162,7 @@ internal sealed class WidgetHostControl : Border
         public MessageBus Bus { get; } = bus;
         public QuickAddTaskService? QuickAdd { get; } = quickAdd;
         public HabitCheckOffService? HabitCheck { get; } = habitCheck;
+        public TaskCheckOffService? TaskCheck { get; } = taskCheck;
         public Action<string> Log { get; } = log;
         public DateTimeOffset Now => DateTimeOffset.Now;
     }
