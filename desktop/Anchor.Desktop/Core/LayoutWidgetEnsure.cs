@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace Anchor.Desktop.Core;
 
 /// <summary>
-/// Surfaces today_schedule, today_habits, and current_mode on an existing layout
-/// without moving or removing the user's other widgets.
+/// Surfaces today_schedule, today_habits, current_mode, and today_steps on an
+/// existing layout without moving or removing the user's other widgets.
 /// </summary>
 internal static class LayoutWidgetEnsure
 {
@@ -14,9 +14,11 @@ internal static class LayoutWidgetEnsure
     public const string TodayHabitsInstanceId = "habits-1";
     public const string CurrentModeType = "current_mode";
     public const string CurrentModeInstanceId = "mode-1";
+    public const string TodayStepsType = "today_steps";
+    public const string TodayStepsInstanceId = "steps-1";
 
     public static JsonElement EnsureMissingHomeWidgets(JsonElement layout) =>
-        EnsureCurrentMode(EnsureTodayHabits(EnsureTodaySchedule(layout)));
+        EnsureTodaySteps(EnsureCurrentMode(EnsureTodayHabits(EnsureTodaySchedule(layout))));
 
     public static JsonElement EnsureTodaySchedule(JsonElement layout) =>
         EnsureWidget(layout, TodayScheduleType, TodayScheduleInstanceId, defaultWidth: 10, defaultHeight: 4);
@@ -26,6 +28,9 @@ internal static class LayoutWidgetEnsure
 
     public static JsonElement EnsureCurrentMode(JsonElement layout) =>
         EnsureWidget(layout, CurrentModeType, CurrentModeInstanceId, defaultWidth: 10, defaultHeight: 4);
+
+    public static JsonElement EnsureTodaySteps(JsonElement layout) =>
+        EnsureWidget(layout, TodayStepsType, TodayStepsInstanceId, defaultWidth: 6, defaultHeight: 2);
 
     private static JsonElement EnsureWidget(
         JsonElement layout,

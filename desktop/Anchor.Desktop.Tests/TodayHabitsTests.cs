@@ -138,13 +138,15 @@ public class TodayHabitsTests
 
         var ensured = LayoutWidgetEnsure.EnsureMissingHomeWidgets(saved.RootElement);
         var widgets = ensured.GetProperty("widgets");
-        Assert.Equal(4, widgets.GetArrayLength());
+        Assert.Equal(5, widgets.GetArrayLength());
         Assert.Equal("clock-1", widgets[0].GetProperty("instanceId").GetString());
         Assert.Equal("schedule-1", widgets[1].GetProperty("instanceId").GetString());
         Assert.Equal("today_habits", widgets[2].GetProperty("type").GetString());
         Assert.Equal(6, widgets[2].GetProperty("y").GetInt32());
         Assert.Equal("current_mode", widgets[3].GetProperty("type").GetString());
         Assert.Equal(10, widgets[3].GetProperty("y").GetInt32());
+        Assert.Equal("today_steps", widgets[4].GetProperty("type").GetString());
+        Assert.Equal(14, widgets[4].GetProperty("y").GetInt32());
         Assert.Equal(9, ensured.GetProperty("revision").GetInt32());
     }
 
