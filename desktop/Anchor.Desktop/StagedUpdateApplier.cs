@@ -60,11 +60,15 @@ internal static class StagedUpdateApplier
                 return StartApplyResult.Continue;
             }
 
-            var installDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (!TryResolveInstall(out var installDir, out var exePath))
+            {
+                AppLog.Info("Staged update apply skip: install path unavailable");
+                return StartApplyResult.Continue;
+            }
 
             // Never copy over the running install. Helper waits for this PID,
             // copies from LocalAppData extract, then starts Anchor Desktop.
-            if (!TryStartReplaceHelper(installDir, extractDir, localAppData, args))
+            if (!TryStartReplaceHelper(installDir, extractDir, exePath, localAppData, args))
             {
                 AppLog.Info("Staged update helper did not start; keeping current install");
                 return StartApplyResult.Continue;
@@ -80,29 +84,55 @@ internal static class StagedUpdateApplier
         }
     }
 
-    private static bool TryStartReplaceHelper(string installDir, string extractDir, string localAppData, string[]? args)
+    private static bool TryResolveInstall(out string installDir, out string exePath)
+    {
+        installDir = "";
+        exePath = "";
+        var processPath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(processPath) || !File.Exists(processPath))
+            return false;
+
+        var dir = Path.GetDirectoryName(processPath);
+        if (string.IsNullOrWhiteSpace(dir))
+            return false;
+
+        installDir = dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        exePath = processPath;
+        return true;
+    }
+
+    private static bool TryStartReplaceHelper(
+        string installDir,
+        string extractDir,
+        string exePath,
+        string localAppData,
+        string[]? args)
     {
         try
         {
             var updatesDir = StagedUpdatePolicy.UpdatesDir(localAppData);
             Directory.CreateDirectory(updatesDir);
-            var scriptPath = Path.Combine(updatesDir, "apply-staged-update.cmd");
-            var exePath = Path.Combine(installDir, StagedUpdatePolicy.ExeFileName);
+            var scriptPath = Path.Combine(updatesDir, StagedUpdatePolicy.HelperScriptFileName);
             var pid = Environment.ProcessId;
             File.WriteAllText(
                 scriptPath,
-                BuildHelperScript(pid, installDir, extractDir, exePath, localAppData, args)
+                StagedUpdatePolicy.BuildHelperScript(pid, installDir, extractDir, exePath, localAppData, args)
                     .Replace("\n", "\r\n", StringComparison.Ordinal));
 
+            var cmd = ResolveCmdExe();
+            if (string.IsNullOrWhiteSpace(cmd))
+                return false;
+
+            // CreateProcess cannot run a .cmd with UseShellExecute=false.
             var start = new ProcessStartInfo
             {
-                FileName = scriptPath,
+                FileName = cmd,
+                Arguments = StagedUpdatePolicy.HelperLaunchArguments(scriptPath),
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WorkingDirectory = updatesDir
             };
-            Process.Start(start);
-            return true;
+            return Process.Start(start) != null;
         }
         catch (Exception ex)
         {
@@ -111,47 +141,14 @@ internal static class StagedUpdateApplier
         }
     }
 
-    internal static string BuildHelperScript(
-        int pid,
-        string installDir,
-        string extractDir,
-        string exePath,
-        string localAppData,
-        string[]? args)
+    private static string? ResolveCmdExe()
     {
-        var argTail = "";
-        if (args != null)
-        {
-            foreach (var arg in args)
-            {
-                if (string.IsNullOrWhiteSpace(arg)) continue;
-                argTail += " " + QuoteCmd(arg);
-            }
-        }
+        var comspec = Environment.GetEnvironmentVariable("ComSpec");
+        if (!string.IsNullOrWhiteSpace(comspec) && File.Exists(comspec))
+            return comspec;
 
-        var zipPath = StagedUpdatePolicy.StagedZipPath(localAppData);
-        var metaPath = StagedUpdatePolicy.StagedMetaPath(localAppData);
-
-        // Wait for this Anchor Desktop PID only. Never taskkill other processes.
-        return $"""
-            @echo off
-            setlocal
-            set "PID={pid}"
-            :wait
-            tasklist /FI "PID eq %PID%" /NH | find "%PID%" >nul
-            if not errorlevel 1 (
-              ping -n 2 127.0.0.1 >nul
-              goto wait
-            )
-            if exist {QuoteCmd(Path.Combine(extractDir, StagedUpdatePolicy.ExeFileName))} copy /Y {QuoteCmd(Path.Combine(extractDir, StagedUpdatePolicy.ExeFileName))} {QuoteCmd(Path.Combine(installDir, StagedUpdatePolicy.ExeFileName))} >nul
-            if exist {QuoteCmd(Path.Combine(extractDir, StagedUpdatePolicy.AppSettingsFileName))} copy /Y {QuoteCmd(Path.Combine(extractDir, StagedUpdatePolicy.AppSettingsFileName))} {QuoteCmd(Path.Combine(installDir, StagedUpdatePolicy.AppSettingsFileName))} >nul
-            if exist {QuoteCmd(Path.Combine(extractDir, StagedUpdatePolicy.InstallTxtFileName))} copy /Y {QuoteCmd(Path.Combine(extractDir, StagedUpdatePolicy.InstallTxtFileName))} {QuoteCmd(Path.Combine(installDir, StagedUpdatePolicy.InstallTxtFileName))} >nul
-            if exist {QuoteCmd(Path.Combine(installDir, StagedUpdatePolicy.ConfigFileName))} del /F /Q {QuoteCmd(Path.Combine(installDir, StagedUpdatePolicy.ConfigFileName))} >nul
-            if exist {QuoteCmd(zipPath)} del /F /Q {QuoteCmd(zipPath)} >nul
-            if exist {QuoteCmd(metaPath)} del /F /Q {QuoteCmd(metaPath)} >nul
-            if exist {QuoteCmd(exePath)} start "" {QuoteCmd(exePath)}{argTail}
-            del /F /Q "%~f0" >nul
-            """;
+        var systemCmd = Path.Combine(Environment.SystemDirectory, StagedUpdatePolicy.HelperCmdExeName);
+        return File.Exists(systemCmd) ? systemCmd : StagedUpdatePolicy.HelperCmdExeName;
     }
 
     private static void ClearStaging(string localAppData)
@@ -168,7 +165,4 @@ internal static class StagedUpdateApplier
             AppLog.Error("StagedUpdateApplier.ClearStaging", ex);
         }
     }
-
-    private static string QuoteCmd(string value)
-        => "\"" + value.Replace("\"", "\"\"") + "\"";
 }

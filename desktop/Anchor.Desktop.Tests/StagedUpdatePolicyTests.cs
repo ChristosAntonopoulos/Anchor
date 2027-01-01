@@ -164,6 +164,43 @@ public class StagedUpdatePolicyTests
         Assert.Equal("desktop/shell-config", StagedUpdatePolicy.ShellConfigPath);
         Assert.Equal("desktop/release", StagedUpdatePolicy.ReleasePath);
         Assert.Equal("desktop/release/download", StagedUpdatePolicy.DefaultDownloadPath);
+        Assert.False(StagedUpdatePolicy.ShouldCopyAfterHelperWait(anchorDesktopStillRunning: true));
+        Assert.True(StagedUpdatePolicy.ShouldCopyAfterHelperWait(anchorDesktopStillRunning: false));
+        Assert.Equal("cmd.exe", StagedUpdatePolicy.HelperCmdExeName);
+        Assert.Equal("/d /c call \"C:\\updates\\apply-staged-update.cmd\"",
+            StagedUpdatePolicy.HelperLaunchArguments(@"C:\updates\apply-staged-update.cmd"));
+    }
+
+    [Fact]
+    public void Helper_script_waits_skips_running_session_and_keeps_local_config()
+    {
+        var script = StagedUpdatePolicy.BuildHelperScript(
+            pid: 4242,
+            installDir: @"C:\Anchor\app",
+            extractDir: @"C:\Users\me\AppData\Local\AnchorDesktop\updates\extract",
+            exePath: @"C:\Anchor\app\Anchor.Desktop.exe",
+            localAppData: @"C:\Users\me\AppData\Local",
+            args: ["--no-home"]);
+
+        Assert.Contains("PID=4242", script);
+        Assert.Contains("tasklist /FI \"PID eq %PID%\"", script);
+        Assert.Contains("IMAGENAME eq Anchor.Desktop.exe", script);
+        Assert.Contains("if not errorlevel 1 goto done", script);
+        Assert.Contains("if errorlevel 1 goto start", script);
+        Assert.DoesNotContain("taskkill", script, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(Path.Combine(@"C:\Anchor\app", StagedUpdatePolicy.ConfigFileName), script);
+        Assert.DoesNotContain(
+            StagedUpdatePolicy.LocalConfigPath(@"C:\Users\me\AppData\Local"),
+            script,
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("--no-home", script);
+        Assert.Contains("goto start", script);
+        Assert.True(script.IndexOf("IMAGENAME eq Anchor.Desktop.exe", StringComparison.Ordinal)
+            < script.IndexOf("copy /Y", StringComparison.Ordinal));
+        Assert.True(script.IndexOf("if errorlevel 1 goto start", StringComparison.Ordinal)
+            < script.IndexOf(StagedUpdatePolicy.StagedZipFileName, StringComparison.Ordinal));
+        Assert.False(StagedUpdatePolicy.KillOtherUserProcesses);
+        Assert.False(StagedUpdatePolicy.WriteSecretsToInstallFolder);
     }
 
     [Fact]
