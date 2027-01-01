@@ -55,6 +55,29 @@ public class DesktopButtonThemeTests
     }
 
     [Fact]
+    public void Template_binds_content_alignment_to_templated_parent()
+    {
+        Assert.True(DesktopButtonTheme.TemplateBindsContentAlignment);
+        Assert.Equal("HorizontalContentAlignment", DesktopButtonTheme.ContentHorizontalAlignmentBinding);
+        Assert.Equal("VerticalContentAlignment", DesktopButtonTheme.ContentVerticalAlignmentBinding);
+        Assert.Equal("Center", DesktopButtonTheme.DefaultHorizontalContentAlignment);
+        Assert.Equal("Center", DesktopButtonTheme.DefaultVerticalContentAlignment);
+        Assert.Equal("Left", DesktopButtonTheme.PinRowHorizontalContentAlignment);
+        Assert.True(DesktopButtonTheme.ContentAlignmentFollowsTemplatedParent());
+
+        var chrome = ReadDesktopSource("DesktopButtonChrome.cs");
+        Assert.Contains("TemplateBindingExtension(Control.HorizontalContentAlignmentProperty)", chrome);
+        Assert.Contains("TemplateBindingExtension(Control.VerticalContentAlignmentProperty)", chrome);
+        Assert.DoesNotContain("HorizontalAlignment.Center", chrome);
+        Assert.DoesNotContain("VerticalAlignment.Center", chrome);
+        Assert.DoesNotContain("HorizontalAlignment.Left", chrome);
+        Assert.DoesNotContain("VerticalAlignment.Left", chrome);
+
+        var launcher = ReadDesktopSource(Path.Combine("Host", "AppLauncherWindow.cs"));
+        Assert.Contains("HorizontalContentAlignment = HorizontalAlignment.Left", launcher);
+    }
+
+    [Fact]
     public void Lock_overlay_stays_opt_in_after_dark_button_style()
     {
         Assert.False(PcSafety.MayShowLockOverlay(
@@ -64,5 +87,24 @@ public class DesktopButtonThemeTests
             userDismissed: false));
         Assert.True(PcSafety.IsEmergencyExitHotkey(PcSafety.EmergencyExitModifiers, PcSafety.VkQ));
         Assert.True(PcSafety.ShouldStartTrayOnly(noHomeCli: false, safeCli: true, shiftHeld: false));
+    }
+
+    private static string ReadDesktopSource(string relativePath)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, "desktop", "Anchor.Desktop", relativePath);
+            if (File.Exists(candidate))
+                return File.ReadAllText(candidate);
+
+            candidate = Path.Combine(dir.FullName, "Anchor.Desktop", relativePath);
+            if (File.Exists(candidate))
+                return File.ReadAllText(candidate);
+
+            dir = dir.Parent;
+        }
+
+        throw new FileNotFoundException("Desktop source not found for UI-free template check.", relativePath);
     }
 }
