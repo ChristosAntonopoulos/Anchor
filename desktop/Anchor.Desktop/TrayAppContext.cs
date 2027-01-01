@@ -26,6 +26,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly QuickAddTaskService _quickAdd;
     private readonly HabitCheckOffService _habitCheck;
     private readonly TaskCheckOffService _taskCheck;
+    private readonly ScheduleChecklistCheckOffService _scheduleChecklist;
     private readonly HomeLayerController _home;
     private RoutineReminderService? _routineReminders;
     private FocusTimerService? _focusTimer;
@@ -63,6 +64,7 @@ internal sealed class TrayAppContext : ApplicationContext
         _quickAdd = new QuickAddTaskService(_api, _dataHub);
         _habitCheck = new HabitCheckOffService(_api, _dataHub);
         _taskCheck = new TaskCheckOffService(_api, _dataHub);
+        _scheduleChecklist = new ScheduleChecklistCheckOffService(_api, _dataHub);
         _home = new HomeLayerController(
             _api,
             _layouts,
@@ -73,6 +75,7 @@ internal sealed class TrayAppContext : ApplicationContext
             _quickAdd,
             _habitCheck,
             _taskCheck,
+            _scheduleChecklist,
             _foreground,
             () =>
             {

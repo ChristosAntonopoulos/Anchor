@@ -35,6 +35,7 @@
     <Compile Include="..\Anchor.Desktop\Core\HabitCheckOffPolicy.cs" Link="HabitCheckOffPolicy.cs" />
     <Compile Include="..\Anchor.Desktop\Core\TodayTop3Parser.cs" Link="TodayTop3Parser.cs" />
     <Compile Include="..\Anchor.Desktop\Core\TaskCheckOffPolicy.cs" Link="TaskCheckOffPolicy.cs" />
+    <Compile Include="..\Anchor.Desktop\Core\ScheduleChecklistCheckOffPolicy.cs" Link="ScheduleChecklistCheckOffPolicy.cs" />
     <Compile Include="..\Anchor.Desktop\Core\RoutineReminderPolicy.cs" Link="RoutineReminderPolicy.cs" />
     <Compile Include="..\Anchor.Desktop\Core\FocusTimerPolicy.cs" Link="FocusTimerPolicy.cs" />
     <Compile Include="..\Anchor.Desktop\Core\LauncherHotkeyPolicy.cs" Link="LauncherHotkeyPolicy.cs" />

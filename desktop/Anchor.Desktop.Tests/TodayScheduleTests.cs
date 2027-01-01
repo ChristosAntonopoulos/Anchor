@@ -24,6 +24,11 @@ public class TodayScheduleTests
         Assert.Equal("08:15", blocks[0].EndTime);
         Assert.Equal("Deep work", blocks[1].Title);
         Assert.Equal("10:00–12:00", TodayScheduleParser.FormatRange(blocks[1].StartTime, blocks[1].EndTime));
+        Assert.Equal("b1", blocks[0].Id);
+        Assert.Equal("b2", blocks[1].Id);
+        Assert.False(blocks[0].Skipped);
+        Assert.Empty(blocks[0].ChecklistItems);
+        Assert.Empty(blocks[1].ChecklistItems);
     }
 
     [Fact]

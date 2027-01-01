@@ -25,6 +25,7 @@ internal sealed class HomeLayerWindow : Window
     private readonly QuickAddTaskService? _quickAdd;
     private readonly HabitCheckOffService? _habitCheck;
     private readonly TaskCheckOffService? _taskCheck;
+    private readonly ScheduleChecklistCheckOffService? _scheduleChecklist;
     private readonly DesktopAttacher _attacher = new();
     private IDisposable? _quickAddEditSub;
     private bool _quickAddEditing;
@@ -66,7 +67,8 @@ internal sealed class HomeLayerWindow : Window
         PinStore pins,
         QuickAddTaskService? quickAdd = null,
         HabitCheckOffService? habitCheck = null,
-        TaskCheckOffService? taskCheck = null)
+        TaskCheckOffService? taskCheck = null,
+        ScheduleChecklistCheckOffService? scheduleChecklist = null)
     {
         _layouts = layouts;
         _registry = registry;
@@ -76,6 +78,7 @@ internal sealed class HomeLayerWindow : Window
         _quickAdd = quickAdd;
         _habitCheck = habitCheck;
         _taskCheck = taskCheck;
+        _scheduleChecklist = scheduleChecklist;
         _dock = new PinDockControl(pins);
 
         Title = "Anchor Home";
@@ -461,7 +464,7 @@ internal sealed class HomeLayerWindow : Window
 
         foreach (var p in placements.Where(p => p.Visible))
         {
-            var host = new WidgetHostControl(_registry, _dataHub, _bus, _quickAdd, _habitCheck, _taskCheck)
+            var host = new WidgetHostControl(_registry, _dataHub, _bus, _quickAdd, _habitCheck, _taskCheck, _scheduleChecklist)
             {
                 Margin = new Thickness(gap / 2)
             };

@@ -18,6 +18,7 @@ internal sealed class WidgetHostControl : Border
     private readonly QuickAddTaskService? _quickAdd;
     private readonly HabitCheckOffService? _habitCheck;
     private readonly TaskCheckOffService? _taskCheck;
+    private readonly ScheduleChecklistCheckOffService? _scheduleChecklist;
     private IWidget? _widget;
     private int _failures;
     private bool _disabled;
@@ -31,7 +32,8 @@ internal sealed class WidgetHostControl : Border
         MessageBus bus,
         QuickAddTaskService? quickAdd = null,
         HabitCheckOffService? habitCheck = null,
-        TaskCheckOffService? taskCheck = null)
+        TaskCheckOffService? taskCheck = null,
+        ScheduleChecklistCheckOffService? scheduleChecklist = null)
     {
         _registry = registry;
         _dataHub = dataHub;
@@ -39,6 +41,7 @@ internal sealed class WidgetHostControl : Border
         _quickAdd = quickAdd;
         _habitCheck = habitCheck;
         _taskCheck = taskCheck;
+        _scheduleChecklist = scheduleChecklist;
         Background = new SolidColorBrush(Color.FromRgb(0x15, 0x1B, 0x24));
         CornerRadius = new CornerRadius(12);
         Padding = new Thickness(0);
@@ -81,7 +84,7 @@ internal sealed class WidgetHostControl : Border
             }
 
             _widget = widget;
-            var ctx = new WidgetContext(_instanceId, _settings, _dataHub, _bus, _quickAdd, _habitCheck, _taskCheck, msg => AppLog.Info($"[{_instanceId}] {msg}"));
+            var ctx = new WidgetContext(_instanceId, _settings, _dataHub, _bus, _quickAdd, _habitCheck, _taskCheck, _scheduleChecklist, msg => AppLog.Info($"[{_instanceId}] {msg}"));
             var view = await _widget.InitializeAsync(ctx, ct).ConfigureAwait(true);
             Child = view;
             _failures = 0;
@@ -154,6 +157,7 @@ internal sealed class WidgetHostControl : Border
         QuickAddTaskService? quickAdd,
         HabitCheckOffService? habitCheck,
         TaskCheckOffService? taskCheck,
+        ScheduleChecklistCheckOffService? scheduleChecklist,
         Action<string> log) : IWidgetContext
     {
         public string InstanceId { get; } = instanceId;
@@ -163,6 +167,7 @@ internal sealed class WidgetHostControl : Border
         public QuickAddTaskService? QuickAdd { get; } = quickAdd;
         public HabitCheckOffService? HabitCheck { get; } = habitCheck;
         public TaskCheckOffService? TaskCheck { get; } = taskCheck;
+        public ScheduleChecklistCheckOffService? ScheduleChecklist { get; } = scheduleChecklist;
         public Action<string> Log { get; } = log;
         public DateTimeOffset Now => DateTimeOffset.Now;
     }
