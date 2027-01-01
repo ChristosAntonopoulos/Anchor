@@ -23,6 +23,7 @@ internal sealed class HomeLayerController : IDisposable
     private readonly MessageBus _bus;
     private readonly PinStore _pins;
     private readonly QuickAddTaskService _quickAdd;
+    private readonly HabitCheckOffService _habitCheck;
     private QuickAddTaskWindow? _quickAddWindow;
     private readonly ForegroundTracker _foreground;
     private readonly Func<string?> _foregroundProcessPath;
@@ -62,6 +63,7 @@ internal sealed class HomeLayerController : IDisposable
         MessageBus bus,
         PinStore pins,
         QuickAddTaskService quickAdd,
+        HabitCheckOffService habitCheck,
         ForegroundTracker foreground,
         Func<string?> foregroundProcessPath,
         bool trayOnlyStart,
@@ -74,6 +76,7 @@ internal sealed class HomeLayerController : IDisposable
         _bus = bus;
         _pins = pins;
         _quickAdd = quickAdd;
+        _habitCheck = habitCheck;
         _foreground = foreground;
         _foregroundProcessPath = foregroundProcessPath;
         _trayOnlyStart = trayOnlyStart;
@@ -198,7 +201,7 @@ internal sealed class HomeLayerController : IDisposable
 
                 void Create()
                 {
-                    created = new HomeLayerWindow(_layouts, _registry, _dataHub, _bus, _pins, _quickAdd);
+                    created = new HomeLayerWindow(_layouts, _registry, _dataHub, _bus, _pins, _quickAdd, _habitCheck);
                     created.ExitHomeRequested += ExitHomeLayer;
                     created.ShownAndRendered += OnHomeShownAndRendered;
                     if (isPrimary)
@@ -338,7 +341,7 @@ internal sealed class HomeLayerController : IDisposable
             {
                 if (_shellWindow == null)
                 {
-                    _shellWindow = new ShellWindow(_layouts, _registry, _dataHub, _bus, _quickAdd);
+                    _shellWindow = new ShellWindow(_layouts, _registry, _dataHub, _bus, _quickAdd, _habitCheck);
                     _shellWindow.CloseToTrayRequested += () => AppLog.Info("Shell hidden to tray");
                     System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(_shellWindow);
                     _ = BootstrapShellAsync(_shellWindow);

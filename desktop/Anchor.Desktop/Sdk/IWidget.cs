@@ -24,6 +24,7 @@ internal interface IWidgetContext
     Core.DataHub DataHub { get; }
     Core.MessageBus Bus { get; }
     QuickAddTaskService? QuickAdd { get; }
+    HabitCheckOffService? HabitCheck { get; }
     Action<string> Log { get; }
     DateTimeOffset Now { get; }
 }

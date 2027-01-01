@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace Anchor.Desktop.Core;
 
 /// <summary>
-/// Read-only parse of GET /api/discipline, or the discipline object on GET /api/today.
-/// Item names come only from the payload.
+/// Parse of GET /api/discipline, or the discipline object on GET /api/today.
+/// Item names, itemId, and blockId come only from the payload.
 /// </summary>
 internal static class TodayHabitsParser
 {
@@ -15,7 +15,9 @@ internal static class TodayHabitsParser
         string Name,
         Kind Kind,
         bool ToggleDone,
-        int CounterValue);
+        int CounterValue,
+        string BlockId = "",
+        string ItemId = "");
 
     public static IReadOnlyList<Item> Parse(JsonElement? data)
     {
@@ -36,10 +38,11 @@ internal static class TodayHabitsParser
         {
             if (!JsonUtil.IsObject(entry.Block)) continue;
             var blockName = JsonUtil.TryString(entry.Block, "blockName") ?? string.Empty;
+            var blockId = JsonUtil.TryString(entry.Block, "blockId") ?? string.Empty;
             if (!JsonUtil.TryArray(entry.Block, "items", out var blockItems)) continue;
             foreach (var el in JsonUtil.EnumerateArraySafe(blockItems))
             {
-                if (!TryReadItem(el, blockName, out var item)) continue;
+                if (!TryReadItem(el, blockName, blockId, out var item)) continue;
                 items.Add(item);
             }
         }
@@ -79,7 +82,7 @@ internal static class TodayHabitsParser
         return JsonUtil.TryInt(block, "order", out var order) ? order : int.MaxValue;
     }
 
-    private static bool TryReadItem(JsonElement el, string blockName, out Item item)
+    private static bool TryReadItem(JsonElement el, string blockName, string blockId, out Item item)
     {
         item = default;
         if (!JsonUtil.IsObject(el)) return false;
@@ -90,10 +93,11 @@ internal static class TodayHabitsParser
         if (string.IsNullOrWhiteSpace(name))
             return false;
 
+        var itemId = JsonUtil.TryString(el, "itemId") ?? string.Empty;
         var kind = ReadKind(el);
         var toggleDone = JsonUtil.TryBool(el, "toggleValue", out var toggled) && toggled;
         var counter = JsonUtil.TryInt(el, "counterValue", out var value) ? value : 0;
-        item = new Item(blockName, name.Trim(), kind, toggleDone, counter);
+        item = new Item(blockName, name.Trim(), kind, toggleDone, counter, blockId.Trim(), itemId.Trim());
         return true;
     }
 

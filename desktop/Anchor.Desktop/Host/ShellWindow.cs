@@ -19,6 +19,7 @@ internal sealed class ShellWindow : Window
     private readonly DataHub _dataHub;
     private readonly MessageBus _bus;
     private readonly QuickAddTaskService? _quickAdd;
+    private readonly HabitCheckOffService? _habitCheck;
     private IDisposable? _quickAddEditSub;
     private bool _quickAddEditing;
     private readonly DockPanel _root = new();
@@ -35,13 +36,20 @@ internal sealed class ShellWindow : Window
     public event Action? CloseToTrayRequested;
     private bool _forceClose;
 
-    public ShellWindow(LayoutService layouts, WidgetRegistry registry, DataHub dataHub, MessageBus bus, QuickAddTaskService? quickAdd = null)
+    public ShellWindow(
+        LayoutService layouts,
+        WidgetRegistry registry,
+        DataHub dataHub,
+        MessageBus bus,
+        QuickAddTaskService? quickAdd = null,
+        HabitCheckOffService? habitCheck = null)
     {
         _layouts = layouts;
         _registry = registry;
         _dataHub = dataHub;
         _bus = bus;
         _quickAdd = quickAdd;
+        _habitCheck = habitCheck;
 
         Title = "Anchor";
         // Default: normal resizable non-Topmost window — never fullscreen/kiosk unless configured.
@@ -348,7 +356,7 @@ internal sealed class ShellWindow : Window
         var bound = 0;
         foreach (var p in placements.Where(p => p.Visible))
         {
-            var host = new WidgetHostControl(_registry, _dataHub, _bus, _quickAdd)
+            var host = new WidgetHostControl(_registry, _dataHub, _bus, _quickAdd, _habitCheck)
             {
                 Margin = new Thickness(gap / 2)
             };
