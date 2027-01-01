@@ -117,12 +117,17 @@ internal sealed class DataHub : IAsyncDisposable
         if (path.StartsWith("api/", StringComparison.OrdinalIgnoreCase))
             path = path["api/".Length..];
 
+        // Ticket before the GET so a later RequestRefresh wins if this call is slower.
+        var ticket = DataHubPollGate.NextTicket(ref state.PollSeq);
         var data = await _api.GetAsync(path).ConfigureAwait(false);
         JsonElement? snapshot;
         bool offline;
         Action<JsonElement?, bool>[] subscribers;
         lock (_gate)
         {
+            if (!DataHubPollGate.ShouldApply(ticket, Volatile.Read(ref state.PollSeq)))
+                return;
+
             if (data != null)
             {
                 state.LastValue = data;
@@ -173,6 +178,7 @@ internal sealed class DataHub : IAsyncDisposable
         public TimeSpan Backoff { get; set; } = TimeSpan.FromSeconds(15);
         public CancellationTokenSource Cts { get; } = new();
         public int LoopRunning;
+        public int PollSeq;
     }
 
     private sealed class Unsub(Action dispose) : IDisposable

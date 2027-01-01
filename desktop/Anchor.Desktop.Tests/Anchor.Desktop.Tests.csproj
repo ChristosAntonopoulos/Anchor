@@ -40,6 +40,7 @@
     <Compile Include="..\Anchor.Desktop\Core\LauncherHotkeyPolicy.cs" Link="LauncherHotkeyPolicy.cs" />
     <Compile Include="..\Anchor.Desktop\Core\StagedUpdatePolicy.cs" Link="StagedUpdatePolicy.cs" />
     <Compile Include="..\Anchor.Desktop\Core\DataHubNotify.cs" Link="DataHubNotify.cs" />
+    <Compile Include="..\Anchor.Desktop\Core\DataHubPollGate.cs" Link="DataHubPollGate.cs" />
     <Compile Include="..\Anchor.Desktop\Launcher\PinDockMenuTheme.cs" Link="PinDockMenuTheme.cs" />
     <Compile Include="..\Anchor.Desktop\Launcher\PinRenameDialogTheme.cs" Link="PinRenameDialogTheme.cs" />
     <Compile Include="..\Anchor.Desktop\OnTrackDialogTheme.cs" Link="OnTrackDialogTheme.cs" />

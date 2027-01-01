@@ -60,6 +60,21 @@ public class DataHubNotifyTests
     }
 
     [Fact]
+    public void Newer_poll_ticket_wins_and_stale_payload_is_dropped()
+    {
+        var latest = 0;
+        var first = DataHubPollGate.NextTicket(ref latest);
+        var second = DataHubPollGate.NextTicket(ref latest);
+
+        Assert.Equal(1, first);
+        Assert.Equal(2, second);
+        Assert.False(DataHubPollGate.ShouldApply(first, latest));
+        Assert.True(DataHubPollGate.ShouldApply(second, latest));
+        Assert.False(DataHubPollGate.ShouldApply(0, latest));
+        Assert.False(DataHubPollGate.ShouldApply(second, first));
+    }
+
+    [Fact]
     public void Lock_overlay_stays_opt_in_after_datahub_notify_unlock()
     {
         Assert.False(PcSafety.MayShowLockOverlay(
