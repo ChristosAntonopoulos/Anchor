@@ -110,9 +110,9 @@ internal sealed class CurrentModeWidget : IWidget
                 }
             }
 
-            var current = CurrentModeParser.ParseCurrent(_today);
-            var now = _ctx?.Now.TimeOfDay;
-            var next = CurrentModeParser.ParseNext(_schedule, current, now);
+            var now = _ctx?.Now ?? DateTimeOffset.Now;
+            var current = CurrentBlockResolver.Resolve(_today, _schedule, now);
+            var next = CurrentModeParser.ParseNext(_schedule, current, now.TimeOfDay);
             var placeholder = WidgetPlaceholder.ForBody(
                 _todayReceived, _today != null, _todayOffline, current is null, "No current block");
             if (placeholder != null)
