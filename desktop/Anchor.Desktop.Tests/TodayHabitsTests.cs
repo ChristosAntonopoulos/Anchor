@@ -37,16 +37,22 @@ public class TodayHabitsTests
 
         Assert.Equal(3, items.Count);
         Assert.Equal("Morning", items[0].BlockName);
+        Assert.Equal("custom-b", items[0].BlockId);
+        Assert.Equal("x3", items[0].ItemId);
         Assert.Equal("Stretch", items[0].Name);
         Assert.Equal(TodayHabitsParser.Kind.Toggle, items[0].Kind);
         Assert.False(items[0].ToggleDone);
         Assert.Equal("Open", TodayHabitsParser.FormatStatus(items[0]));
 
         Assert.Equal("Walk the dog", items[1].Name);
+        Assert.Equal("custom-a", items[1].BlockId);
+        Assert.Equal("x1", items[1].ItemId);
         Assert.True(items[1].ToggleDone);
         Assert.Equal("Done", TodayHabitsParser.FormatStatus(items[1]));
 
         Assert.Equal("Glasses of water", items[2].Name);
+        Assert.Equal("custom-a", items[2].BlockId);
+        Assert.Equal("x2", items[2].ItemId);
         Assert.Equal(TodayHabitsParser.Kind.Counter, items[2].Kind);
         Assert.Equal(4, items[2].CounterValue);
         Assert.Equal("4", TodayHabitsParser.FormatStatus(items[2]));

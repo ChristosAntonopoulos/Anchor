@@ -23,6 +23,7 @@ internal sealed class HomeLayerWindow : Window
     private readonly MessageBus _bus;
     private readonly PinStore _pins;
     private readonly QuickAddTaskService? _quickAdd;
+    private readonly HabitCheckOffService? _habitCheck;
     private readonly DesktopAttacher _attacher = new();
     private IDisposable? _quickAddEditSub;
     private bool _quickAddEditing;
@@ -62,7 +63,8 @@ internal sealed class HomeLayerWindow : Window
         DataHub dataHub,
         MessageBus bus,
         PinStore pins,
-        QuickAddTaskService? quickAdd = null)
+        QuickAddTaskService? quickAdd = null,
+        HabitCheckOffService? habitCheck = null)
     {
         _layouts = layouts;
         _registry = registry;
@@ -70,6 +72,7 @@ internal sealed class HomeLayerWindow : Window
         _bus = bus;
         _pins = pins;
         _quickAdd = quickAdd;
+        _habitCheck = habitCheck;
         _dock = new PinDockControl(pins);
 
         Title = "Anchor Home";
@@ -454,7 +457,7 @@ internal sealed class HomeLayerWindow : Window
 
         foreach (var p in placements.Where(p => p.Visible))
         {
-            var host = new WidgetHostControl(_registry, _dataHub, _bus, _quickAdd)
+            var host = new WidgetHostControl(_registry, _dataHub, _bus, _quickAdd, _habitCheck)
             {
                 Margin = new Thickness(gap / 2)
             };

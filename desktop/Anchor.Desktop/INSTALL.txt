@@ -26,6 +26,7 @@ API
 - Shell config: GET/PUT /api/desktop/shell-config (homeLayer / dock / launcher keys)
 - Widget registry: GET /api/desktop/widgets
 - Home/window widgets include today's schedule from GET /api/schedule (read-only)
+- Today's habits: GET /api/discipline; click a row to check off via POST /api/assistant/discipline/check
 - Phone lock config/status/usage/on-track are reused; desktop sends X-Platform: windows
   and X-Device-Key.
 - The published zip does not contain deviceKey or anchorApiKey. After the first run,

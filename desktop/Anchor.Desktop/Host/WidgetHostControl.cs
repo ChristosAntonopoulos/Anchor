@@ -16,6 +16,7 @@ internal sealed class WidgetHostControl : Border
     private readonly DataHub _dataHub;
     private readonly MessageBus _bus;
     private readonly QuickAddTaskService? _quickAdd;
+    private readonly HabitCheckOffService? _habitCheck;
     private IWidget? _widget;
     private int _failures;
     private bool _disabled;
@@ -23,12 +24,18 @@ internal sealed class WidgetHostControl : Border
     private string _type = "";
     private JsonElement _settings;
 
-    public WidgetHostControl(WidgetRegistry registry, DataHub dataHub, MessageBus bus, QuickAddTaskService? quickAdd = null)
+    public WidgetHostControl(
+        WidgetRegistry registry,
+        DataHub dataHub,
+        MessageBus bus,
+        QuickAddTaskService? quickAdd = null,
+        HabitCheckOffService? habitCheck = null)
     {
         _registry = registry;
         _dataHub = dataHub;
         _bus = bus;
         _quickAdd = quickAdd;
+        _habitCheck = habitCheck;
         Background = new SolidColorBrush(Color.FromRgb(0x15, 0x1B, 0x24));
         CornerRadius = new CornerRadius(12);
         Padding = new Thickness(0);
@@ -71,7 +78,7 @@ internal sealed class WidgetHostControl : Border
             }
 
             _widget = widget;
-            var ctx = new WidgetContext(_instanceId, _settings, _dataHub, _bus, _quickAdd, msg => AppLog.Info($"[{_instanceId}] {msg}"));
+            var ctx = new WidgetContext(_instanceId, _settings, _dataHub, _bus, _quickAdd, _habitCheck, msg => AppLog.Info($"[{_instanceId}] {msg}"));
             var view = await _widget.InitializeAsync(ctx, ct).ConfigureAwait(true);
             Child = view;
             _failures = 0;
@@ -141,6 +148,7 @@ internal sealed class WidgetHostControl : Border
         DataHub dataHub,
         MessageBus bus,
         QuickAddTaskService? quickAdd,
+        HabitCheckOffService? habitCheck,
         Action<string> log) : IWidgetContext
     {
         public string InstanceId { get; } = instanceId;
@@ -148,6 +156,7 @@ internal sealed class WidgetHostControl : Border
         public DataHub DataHub { get; } = dataHub;
         public MessageBus Bus { get; } = bus;
         public QuickAddTaskService? QuickAdd { get; } = quickAdd;
+        public HabitCheckOffService? HabitCheck { get; } = habitCheck;
         public Action<string> Log { get; } = log;
         public DateTimeOffset Now => DateTimeOffset.Now;
     }

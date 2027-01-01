@@ -24,6 +24,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly MessageBus _bus = new();
     private readonly PinStore _pins;
     private readonly QuickAddTaskService _quickAdd;
+    private readonly HabitCheckOffService _habitCheck;
     private readonly HomeLayerController _home;
 
     private HashSet<string> _allowlist = new(StringComparer.OrdinalIgnoreCase);
@@ -55,6 +56,7 @@ internal sealed class TrayAppContext : ApplicationContext
         _layouts = new LayoutService(_api);
         _pins = new PinStore(_api);
         _quickAdd = new QuickAddTaskService(_api, _dataHub);
+        _habitCheck = new HabitCheckOffService(_api, _dataHub);
         _home = new HomeLayerController(
             _api,
             _layouts,
@@ -63,6 +65,7 @@ internal sealed class TrayAppContext : ApplicationContext
             _bus,
             _pins,
             _quickAdd,
+            _habitCheck,
             _foreground,
             () =>
             {

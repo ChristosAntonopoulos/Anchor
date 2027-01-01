@@ -1,22 +1,30 @@
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Color = System.Windows.Media.Color;
 using FontFamily = System.Windows.Media.FontFamily;
 using Orientation = System.Windows.Controls.Orientation;
+using Cursors = System.Windows.Input.Cursors;
 using Anchor.Desktop.Core;
 using Anchor.Desktop.Sdk;
 
 namespace Anchor.Desktop.Widgets;
 
-/// <summary>Read-only list of today's habits. No check-off, counters, or quick-add.</summary>
+/// <summary>
+/// Today's habits on home and window. Click a row to check off via the existing
+/// discipline check API. Never fullscreen, never TopMost.
+/// </summary>
 internal sealed class TodayHabitsWidget : IWidget
 {
+    private IWidgetContext? _ctx;
     private StackPanel? _list;
     private TextBlock? _status;
+    private TextBlock? _note;
     private IDisposable? _sub;
     private bool _received;
+    private readonly HashSet<string> _busy = new(StringComparer.OrdinalIgnoreCase);
 
     public WidgetManifest Manifest { get; } = new(
         LayoutWidgetEnsure.TodayHabitsType, "Today's habits", "1.0.0", (10, 4), (4, 2),
@@ -24,6 +32,7 @@ internal sealed class TodayHabitsWidget : IWidget
 
     public Task<FrameworkElement> InitializeAsync(IWidgetContext context, CancellationToken ct = default)
     {
+        _ctx = context;
         var root = new DockPanel { Margin = new Thickness(16) };
         var titleRow = new StackPanel
         {
@@ -44,6 +53,17 @@ internal sealed class TodayHabitsWidget : IWidget
         });
         DockPanel.SetDock(titleRow, Dock.Top);
         root.Children.Add(titleRow);
+
+        _note = new TextBlock
+        {
+            FontSize = 12,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xF0, 0xB0, 0x80)),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 8, 0, 0),
+            Visibility = Visibility.Collapsed
+        };
+        DockPanel.SetDock(_note, Dock.Bottom);
+        root.Children.Add(_note);
 
         _status = new TextBlock
         {
@@ -129,9 +149,14 @@ internal sealed class TodayHabitsWidget : IWidget
         else list.Dispatcher.Invoke(Apply);
     }
 
-    private static DockPanel Row(TodayHabitsParser.Item item)
+    private DockPanel Row(TodayHabitsParser.Item item)
     {
-        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var row = new DockPanel
+        {
+            Margin = new Thickness(0, 0, 0, 8),
+            Background = System.Windows.Media.Brushes.Transparent,
+            Cursor = HabitCheckOffPolicy.CanCheck(item) ? Cursors.Hand : Cursors.Arrow
+        };
         var isCounter = item.Kind == TodayHabitsParser.Kind.Counter;
         var done = !isCounter && item.ToggleDone;
 
@@ -188,7 +213,77 @@ internal sealed class TodayHabitsWidget : IWidget
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center
         });
+
+        if (HabitCheckOffPolicy.CanCheck(item))
+        {
+            row.MouseLeftButtonUp += async (_, e) =>
+            {
+                e.Handled = true;
+                await CheckOffAsync(item, row).ConfigureAwait(true);
+            };
+        }
+
         return row;
+    }
+
+    private async Task CheckOffAsync(TodayHabitsParser.Item item, DockPanel row)
+    {
+        var key = $"{item.BlockId}/{item.ItemId}";
+        if (!_busy.Add(key)) return;
+
+        row.Opacity = 0.6;
+        try
+        {
+            var service = _ctx?.HabitCheck;
+            if (service == null)
+            {
+                ShowNote(HabitCheckOffPolicy.FailureNote);
+                return;
+            }
+
+            var result = await service.SubmitAsync(item).ConfigureAwait(true);
+            if (result.Ok)
+            {
+                ShowNote(null);
+                return;
+            }
+
+            ShowNote(string.IsNullOrWhiteSpace(result.Error)
+                ? HabitCheckOffPolicy.FailureNote
+                : result.Error);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("TodayHabitsWidget.CheckOff", ex);
+            ShowNote(HabitCheckOffPolicy.FailureNote);
+        }
+        finally
+        {
+            _busy.Remove(key);
+            row.Opacity = 1;
+        }
+    }
+
+    private void ShowNote(string? text)
+    {
+        var note = _note;
+        if (note == null) return;
+
+        void Apply()
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                note.Text = string.Empty;
+                note.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            note.Text = text;
+            note.Visibility = Visibility.Visible;
+        }
+
+        if (note.Dispatcher.CheckAccess()) Apply();
+        else note.Dispatcher.Invoke(Apply);
     }
 
     private static TextBlock Muted(string text) => new()

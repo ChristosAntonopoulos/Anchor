@@ -28,6 +28,7 @@
     <Compile Include="..\Anchor.Desktop\Core\MonitorDip.cs" Link="MonitorDip.cs" />
     <Compile Include="..\Anchor.Desktop\Core\WidgetPlaceholder.cs" Link="WidgetPlaceholder.cs" />
     <Compile Include="..\Anchor.Desktop\Core\QuickAddTaskPolicy.cs" Link="QuickAddTaskPolicy.cs" />
+    <Compile Include="..\Anchor.Desktop\Core\HabitCheckOffPolicy.cs" Link="HabitCheckOffPolicy.cs" />
     <Compile Include="..\Anchor.Desktop\Launcher\PinDockMenuTheme.cs" Link="PinDockMenuTheme.cs" />
     <Compile Include="..\Anchor.Desktop\ShippedAppSettingsSecrets.cs" Link="ShippedAppSettingsSecrets.cs" />
   </ItemGroup>
