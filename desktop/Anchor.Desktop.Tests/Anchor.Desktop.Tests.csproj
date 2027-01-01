@@ -28,6 +28,7 @@
     <Compile Include="..\Anchor.Desktop\Core\TodayScheduleParser.cs" Link="TodayScheduleParser.cs" />
     <Compile Include="..\Anchor.Desktop\Core\TodayHabitsParser.cs" Link="TodayHabitsParser.cs" />
     <Compile Include="..\Anchor.Desktop\Core\CurrentModeParser.cs" Link="CurrentModeParser.cs" />
+    <Compile Include="..\Anchor.Desktop\Core\TodayStepsParser.cs" Link="TodayStepsParser.cs" />
     <Compile Include="..\Anchor.Desktop\Core\LayoutWidgetEnsure.cs" Link="LayoutWidgetEnsure.cs" />
     <Compile Include="..\Anchor.Desktop\Core\MonitorDip.cs" Link="MonitorDip.cs" />
     <Compile Include="..\Anchor.Desktop\Core\WidgetPlaceholder.cs" Link="WidgetPlaceholder.cs" />

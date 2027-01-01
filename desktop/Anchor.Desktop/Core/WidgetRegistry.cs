@@ -14,6 +14,7 @@ internal sealed class WidgetRegistry
         Register(LayoutWidgetEnsure.TodayScheduleType, () => new TodayScheduleWidget());
         Register(LayoutWidgetEnsure.TodayHabitsType, () => new TodayHabitsWidget());
         Register(LayoutWidgetEnsure.CurrentModeType, () => new CurrentModeWidget());
+        Register(LayoutWidgetEnsure.TodayStepsType, () => new TodayStepsWidget());
     }
 
     public void Register(string type, WidgetFactory factory) => _factories[type] = factory;
