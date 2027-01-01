@@ -10,6 +10,7 @@ using Color = System.Windows.Media.Color;
 using FontFamily = System.Windows.Media.FontFamily;
 using WpfButton = System.Windows.Controls.Button;
 using WpfControl = System.Windows.Controls.Control;
+using WpfToolTip = System.Windows.Controls.ToolTip;
 using WpfOrientation = System.Windows.Controls.Orientation;
 using WpfHorizontalAlignment = System.Windows.HorizontalAlignment;
 using WpfVerticalAlignment = System.Windows.VerticalAlignment;
@@ -53,6 +54,11 @@ internal sealed class PinDockControl : Border
     private static readonly Style MenuItemStyle = CreateMenuItemStyle();
     private static readonly Style MenuSeparatorStyle = CreateSeparatorStyle();
     private static readonly ControlTemplate MenuTemplate = CreateMenuTemplate();
+    private static readonly SolidColorBrush TooltipSurface = FreezeBrush(PinDockTooltipPolicy.SurfaceRgb);
+    private static readonly SolidColorBrush TooltipTextBrush = FreezeBrush(PinDockTooltipPolicy.TextRgb);
+    private static readonly SolidColorBrush TooltipBorder = FreezeBrush(PinDockTooltipPolicy.BorderRgb);
+    private static readonly FontFamily TooltipFont = new(PinDockTooltipPolicy.LabelFontName);
+    private static readonly ControlTemplate TooltipTemplate = CreateTooltipTemplate();
 
     public event Action? PinCurrentAppRequested;
 
@@ -193,6 +199,10 @@ internal sealed class PinDockControl : Border
             TextAlignment = TextAlignment.Center,
             Margin = new Thickness(0, 4, 0, 0)
         });
+
+        var tipText = PinDockTooltipPolicy.TooltipText(pin.Id, pin.Label, pin.Missing);
+        if (tipText != null)
+            panel.ToolTip = CreatePinTooltip(tipText);
 
         if (!string.IsNullOrWhiteSpace(resolvedPath))
         {
@@ -339,6 +349,46 @@ internal sealed class PinDockControl : Border
         var brush = new SolidColorBrush(Color.FromRgb(rgb.R, rgb.G, rgb.B));
         brush.Freeze();
         return brush;
+    }
+
+    /// <summary>Normal hover tooltip: hides when the pointer leaves. Not an overlay.</summary>
+    private static WpfToolTip CreatePinTooltip(string text)
+    {
+        return new WpfToolTip
+        {
+            Content = text,
+            Background = TooltipSurface,
+            Foreground = TooltipTextBrush,
+            BorderBrush = TooltipBorder,
+            BorderThickness = new Thickness(1),
+            FontFamily = TooltipFont,
+            FontSize = 12,
+            Padding = new Thickness(8, 4, 8, 4),
+            HasDropShadow = false,
+            StaysOpen = PinDockTooltipPolicy.StaysOpenAfterPointerLeave,
+            Template = TooltipTemplate
+        };
+    }
+
+    private static ControlTemplate CreateTooltipTemplate()
+    {
+        var template = new ControlTemplate(typeof(WpfToolTip));
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(WpfControl.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(WpfControl.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(WpfControl.BorderThicknessProperty));
+        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(WpfControl.PaddingProperty));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+        border.SetValue(Border.SnapsToDevicePixelsProperty, true);
+
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(ContentPresenter.RecognizesAccessKeyProperty, false);
+        presenter.SetValue(TextElement.ForegroundProperty, new TemplateBindingExtension(WpfControl.ForegroundProperty));
+        presenter.SetValue(TextElement.FontFamilyProperty, new TemplateBindingExtension(WpfControl.FontFamilyProperty));
+        presenter.SetValue(TextElement.FontSizeProperty, new TemplateBindingExtension(WpfControl.FontSizeProperty));
+        border.AppendChild(presenter);
+        template.VisualTree = border;
+        return template;
     }
 
     private static ControlTemplate CreateMenuTemplate()
