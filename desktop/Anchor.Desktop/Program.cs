@@ -15,6 +15,9 @@ internal static class Program
     /// <summary>Set when Shift is held at launch (tray-only safe-mode start).</summary>
     public static bool ShiftHeldAtStart { get; private set; }
 
+    /// <summary>--safe or Shift: safe-mode. No home layer and no routine reminder balloons.</summary>
+    public static bool SafeMode { get; private set; }
+
     /// <summary>--no-home, --safe, or Shift: do not auto-show the home layer.</summary>
     public static bool TrayOnlyStart { get; private set; }
 
@@ -27,6 +30,7 @@ internal static class Program
         NoHome = PcSafety.HasNoHomeCli(args);
         SafeCli = PcSafety.HasSafeCli(args);
         ShiftHeldAtStart = IsShiftHeldAtStart();
+        SafeMode = SafeCli || ShiftHeldAtStart;
         TrayOnlyStart = PcSafety.ShouldStartTrayOnly(NoHome, SafeCli, ShiftHeldAtStart);
         TrayOnlyStartReason = PcSafety.TrayOnlyStartReason(NoHome, SafeCli, ShiftHeldAtStart);
 
