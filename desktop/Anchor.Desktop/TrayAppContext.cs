@@ -25,6 +25,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly PinStore _pins;
     private readonly QuickAddTaskService _quickAdd;
     private readonly HabitCheckOffService _habitCheck;
+    private readonly TaskCheckOffService _taskCheck;
     private readonly HomeLayerController _home;
     private RoutineReminderService? _routineReminders;
     private FocusTimerService? _focusTimer;
@@ -61,6 +62,7 @@ internal sealed class TrayAppContext : ApplicationContext
         _pins = new PinStore(_api);
         _quickAdd = new QuickAddTaskService(_api, _dataHub);
         _habitCheck = new HabitCheckOffService(_api, _dataHub);
+        _taskCheck = new TaskCheckOffService(_api, _dataHub);
         _home = new HomeLayerController(
             _api,
             _layouts,
@@ -70,6 +72,7 @@ internal sealed class TrayAppContext : ApplicationContext
             _pins,
             _quickAdd,
             _habitCheck,
+            _taskCheck,
             _foreground,
             () =>
             {

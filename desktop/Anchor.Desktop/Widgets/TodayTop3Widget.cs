@@ -14,16 +14,22 @@ using Anchor.Desktop.Sdk;
 
 namespace Anchor.Desktop.Widgets;
 
+/// <summary>
+/// Today's top 3 on home and window. Click an open circle or title to POST
+/// complete. Never fullscreen, never TopMost. No uncomplete.
+/// </summary>
 internal sealed class TodayTop3Widget : IWidget
 {
     private IWidgetContext? _ctx;
     private StackPanel? _list;
     private TextBlock? _status;
+    private TextBlock? _note;
     private QuickAddTaskPanel? _quickAdd;
     private IDisposable? _sub;
     private IDisposable? _openSub;
     private IDisposable? _dismissSub;
     private bool _received;
+    private readonly HashSet<string> _busy = new(StringComparer.OrdinalIgnoreCase);
 
     public WidgetManifest Manifest { get; } = new(
         "today_top3", "Today top 3", "1.0.0", (6, 3), (3, 2),
@@ -90,6 +96,17 @@ internal sealed class TodayTop3Widget : IWidget
             else panel.Dispatcher.Invoke(Close);
         });
 
+        _note = new TextBlock
+        {
+            FontSize = 12,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xF0, 0xB0, 0x80)),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 8, 0, 0),
+            Visibility = Visibility.Collapsed
+        };
+        DockPanel.SetDock(_note, Dock.Bottom);
+        root.Children.Add(_note);
+
         _status = new TextBlock
         {
             FontSize = 12,
@@ -133,20 +150,7 @@ internal sealed class TodayTop3Widget : IWidget
             }
 
             _received = true;
-            var items = new List<(string Title, int Rank, bool Done)>();
-            if (data != null)
-            {
-                if (data.Value.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var el in data.Value.EnumerateArray())
-                        TryAdd(el, items);
-                }
-                else if (JsonUtil.IsObject(data.Value) && JsonUtil.TryArray(data.Value, "items", out var arr))
-                {
-                    foreach (var el in arr.EnumerateArray())
-                        TryAdd(el, items);
-                }
-            }
+            var items = TodayTop3Parser.Parse(data);
 
             var emptyCopy = data == null ? "No tasks" : "No focus tasks";
             var placeholder = WidgetPlaceholder.ForBody(
@@ -157,43 +161,118 @@ internal sealed class TodayTop3Widget : IWidget
                 return;
             }
 
-            foreach (var item in items.OrderBy(i => i.Rank).Take(3))
-            {
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-                var mark = UiGlyphs.Icon(
-                    item.Done ? UiGlyphs.CheckMark : UiGlyphs.CircleRing,
-                    16,
-                    new SolidColorBrush(item.Done
-                        ? Color.FromRgb(0x6B, 0xCB, 0x8B)
-                        : Color.FromRgb(0x8B, 0x98, 0xA8)));
-                mark.Width = 22;
-                if (!UiGlyphs.HasGlyphFont())
-                    mark.Text = item.Done ? "✓" : "○";
-                var title = new TextBlock
-                {
-                    Text = item.Title,
-                    FontSize = 18,
-                    TextDecorations = item.Done ? TextDecorations.Strikethrough : null,
-                    Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF7)),
-                    TextWrapping = TextWrapping.Wrap
-                };
-                row.Children.Add(mark);
-                row.Children.Add(title);
-                list.Children.Add(row);
-            }
+            foreach (var item in TodayTop3Parser.Top3(items))
+                list.Children.Add(Row(item));
         }
 
         if (list.Dispatcher.CheckAccess()) Apply();
         else list.Dispatcher.Invoke(Apply);
     }
 
-    private static void TryAdd(JsonElement el, List<(string Title, int Rank, bool Done)> items)
+    private DockPanel Row(TodayTop3Parser.Item item)
     {
-        if (!JsonUtil.IsObject(el)) return;
-        var title = JsonUtil.TryString(el, "title") ?? "Untitled";
-        var rank = JsonUtil.TryInt(el, "focusRank", out var fr) ? fr : 99;
-        var done = JsonUtil.TryBool(el, "completed", out var c) && c;
-        items.Add((title, rank, done));
+        var canComplete = TaskCheckOffPolicy.CanComplete(item);
+        var row = new DockPanel
+        {
+            Margin = new Thickness(0, 0, 0, 10),
+            Background = System.Windows.Media.Brushes.Transparent,
+            Cursor = canComplete ? Cursors.Hand : Cursors.Arrow
+        };
+        var mark = UiGlyphs.Icon(
+            item.Done ? UiGlyphs.CheckMark : UiGlyphs.CircleRing,
+            16,
+            new SolidColorBrush(item.Done
+                ? Color.FromRgb(0x6B, 0xCB, 0x8B)
+                : Color.FromRgb(0x8B, 0x98, 0xA8)));
+        mark.Width = 22;
+        if (!UiGlyphs.HasGlyphFont())
+            mark.Text = item.Done ? "✓" : "○";
+        DockPanel.SetDock(mark, Dock.Left);
+        row.Children.Add(mark);
+
+        var title = new TextBlock
+        {
+            Text = item.Title,
+            FontSize = 18,
+            TextDecorations = item.Done ? TextDecorations.Strikethrough : null,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF7)),
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        row.Children.Add(title);
+
+        if (canComplete)
+        {
+            row.MouseLeftButtonUp += async (_, e) =>
+            {
+                e.Handled = true;
+                await CompleteAsync(item, row).ConfigureAwait(true);
+            };
+        }
+
+        return row;
+    }
+
+    private async Task CompleteAsync(TodayTop3Parser.Item item, DockPanel row)
+    {
+        if (!TaskCheckOffPolicy.CanComplete(item)) return;
+
+        var key = item.Id.Trim();
+        if (!_busy.Add(key)) return;
+
+        row.Opacity = 0.6;
+        try
+        {
+            var service = _ctx?.TaskCheck;
+            if (service == null)
+            {
+                ShowNote(TaskCheckOffPolicy.FailureNote);
+                return;
+            }
+
+            var result = await service.SubmitAsync(item).ConfigureAwait(true);
+            if (result.Ok)
+            {
+                ShowNote(null);
+                return;
+            }
+
+            ShowNote(string.IsNullOrWhiteSpace(result.Error)
+                ? TaskCheckOffPolicy.FailureNote
+                : result.Error);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("TodayTop3Widget.Complete", ex);
+            ShowNote(TaskCheckOffPolicy.FailureNote);
+        }
+        finally
+        {
+            _busy.Remove(key);
+            row.Opacity = 1;
+        }
+    }
+
+    private void ShowNote(string? text)
+    {
+        var note = _note;
+        if (note == null) return;
+
+        void Apply()
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                note.Text = string.Empty;
+                note.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            note.Text = text;
+            note.Visibility = Visibility.Visible;
+        }
+
+        if (note.Dispatcher.CheckAccess()) Apply();
+        else note.Dispatcher.Invoke(Apply);
     }
 
     private static TextBlock Muted(string text) => new()
