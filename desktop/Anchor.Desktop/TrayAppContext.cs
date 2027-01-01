@@ -29,6 +29,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private RoutineReminderService? _routineReminders;
     private FocusTimerService? _focusTimer;
     private AppLauncherHotkeyService? _appLauncher;
+    private StagedUpdateService? _stagedUpdate;
 
     private HashSet<string> _allowlist = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _capLocked = new(StringComparer.OrdinalIgnoreCase);
@@ -116,6 +117,10 @@ internal sealed class TrayAppContext : ApplicationContext
         // Safe-mode must not register the launcher hotkey or open the launcher.
         if (!Program.SafeMode)
             _appLauncher = new AppLauncherHotkeyService(_api, _pins, Program.SafeCli, Program.ShiftHeldAtStart);
+
+        // Safe-mode must not check, download, or apply a staged update.
+        if (!Program.SafeMode)
+            _stagedUpdate = new StagedUpdateService(_api, _config, _tray, Program.SafeCli, Program.ShiftHeldAtStart);
 
         _foreground.SyncContext = SynchronizationContext.Current;
         _foreground.Start();
@@ -694,6 +699,9 @@ internal sealed class TrayAppContext : ApplicationContext
         try { _appLauncher?.Dispose(); }
         catch (Exception ex) { AppLog.Error("app launcher dispose", ex); }
         _appLauncher = null;
+        try { _stagedUpdate?.Dispose(); }
+        catch (Exception ex) { AppLog.Error("staged update dispose", ex); }
+        _stagedUpdate = null;
         _tray.Visible = false;
         _tray.Dispose();
         try { _home.Dispose(); }

@@ -45,6 +45,22 @@ internal static class Program
             return;
         }
 
+        // Apply a staged newer zip only at the beginning of a normal start,
+        // before the tray or home layer attaches. Safe mode never applies.
+        if (StagedUpdatePolicy.MayCheckDownloadOrApply(SafeCli, ShiftHeldAtStart))
+        {
+            try
+            {
+                var apply = StagedUpdateApplier.TryApplyAtStart(args);
+                if (apply == StagedUpdateApplier.StartApplyResult.ExitForHelper)
+                    return;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("staged update apply at start", ex);
+            }
+        }
+
         // CatchException + log-only handlers: never show the WinForms crash dialog.
         System.Windows.Forms.Application.SetUnhandledExceptionMode(
             System.Windows.Forms.UnhandledExceptionMode.CatchException);
