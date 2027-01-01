@@ -10,6 +10,11 @@ import type {
   MoneySummary,
   CreateWalletSpendRequest,
   WalletSpend,
+  EnvelopeMonth,
+  MerchantRule,
+  MoneyCategory,
+  CreateManualExpenseRequest,
+  UpdateSpendRequest,
   WeeklyReview,
   Category,
   CompleteBetterItemRequest,
@@ -181,6 +186,17 @@ export interface APIClient {
   updateDiet(request: UpdateDietRequest): Promise<void>;
   createIncome(request: CreateIncomeRequest): Promise<void>;
   createWalletSpend(request: CreateWalletSpendRequest): Promise<WalletSpend>;
+  getMoneyEnvelopes(month?: string): Promise<EnvelopeMonth>;
+  assignMoneyEnvelope(month: string, categoryId: string, amount: number): Promise<EnvelopeMonth>;
+  moveMoneyEnvelope(month: string, fromCategoryId: string, toCategoryId: string, amount: number): Promise<EnvelopeMonth>;
+  categoriseSpend(id: string, categoryId: string, applyToMerchant: boolean): Promise<WalletSpend>;
+  updateSpend(id: string, request: UpdateSpendRequest): Promise<WalletSpend>;
+  deleteSpend(id: string): Promise<void>;
+  createManualExpense(request: CreateManualExpenseRequest): Promise<WalletSpend>;
+  getMerchantRules(): Promise<MerchantRule[]>;
+  updateMerchantRule(id: string, request: { pattern?: string; categoryId?: string }): Promise<MerchantRule>;
+  deleteMerchantRule(id: string): Promise<void>;
+  getMoneyCategories(): Promise<MoneyCategory[]>;
   submitWeeklyReview(request: SubmitWeeklyReviewRequest): Promise<void>;
   markAiBriefApplied(): Promise<void>;
   submitAIInput(text: string): Promise<AIInput>;
@@ -659,6 +675,124 @@ class HTTPAPIClient implements APIClient {
       return unwrapResponse(response.data);
     } catch (error) {
       throw this.handleError(error, 'Failed to record Google Wallet payment');
+    }
+  }
+
+  async getMoneyEnvelopes(month?: string): Promise<EnvelopeMonth> {
+    try {
+      const response = await this.axiosInstance.get<ApiResponse<EnvelopeMonth>>('/money/envelopes', {
+        params: month ? { month } : undefined,
+      });
+      return unwrapResponse(response.data);
+    } catch (error) {
+      throw this.handleError(error, 'Failed to fetch envelopes');
+    }
+  }
+
+  async assignMoneyEnvelope(month: string, categoryId: string, amount: number): Promise<EnvelopeMonth> {
+    try {
+      const response = await this.axiosInstance.post<ApiResponse<EnvelopeMonth>>('/money/envelopes/assign', {
+        month,
+        categoryId,
+        amount,
+      });
+      return unwrapResponse(response.data);
+    } catch (error) {
+      throw this.handleError(error, 'Failed to assign envelope');
+    }
+  }
+
+  async moveMoneyEnvelope(
+    month: string,
+    fromCategoryId: string,
+    toCategoryId: string,
+    amount: number
+  ): Promise<EnvelopeMonth> {
+    try {
+      const response = await this.axiosInstance.post<ApiResponse<EnvelopeMonth>>('/money/envelopes/move', {
+        month,
+        fromCategoryId,
+        toCategoryId,
+        amount,
+      });
+      return unwrapResponse(response.data);
+    } catch (error) {
+      throw this.handleError(error, 'Failed to move envelope money');
+    }
+  }
+
+  async categoriseSpend(id: string, categoryId: string, applyToMerchant: boolean): Promise<WalletSpend> {
+    try {
+      const response = await this.axiosInstance.post<ApiResponse<WalletSpend>>(`/money/spends/${id}/categorise`, {
+        categoryId,
+        applyToMerchant,
+      });
+      return unwrapResponse(response.data);
+    } catch (error) {
+      throw this.handleError(error, 'Failed to categorise spend');
+    }
+  }
+
+  async updateSpend(id: string, request: UpdateSpendRequest): Promise<WalletSpend> {
+    try {
+      const response = await this.axiosInstance.put<ApiResponse<WalletSpend>>(`/money/spends/${id}`, request);
+      return unwrapResponse(response.data);
+    } catch (error) {
+      throw this.handleError(error, 'Failed to update spend');
+    }
+  }
+
+  async deleteSpend(id: string): Promise<void> {
+    try {
+      const response = await this.axiosInstance.delete<ApiResponse<unknown>>(`/money/spends/${id}`);
+      unwrapResponse(response.data);
+    } catch (error) {
+      throw this.handleError(error, 'Failed to delete spend');
+    }
+  }
+
+  async createManualExpense(request: CreateManualExpenseRequest): Promise<WalletSpend> {
+    try {
+      const response = await this.axiosInstance.post<ApiResponse<WalletSpend>>('/money/expense', request);
+      return unwrapResponse(response.data);
+    } catch (error) {
+      throw this.handleError(error, 'Failed to add expense');
+    }
+  }
+
+  async getMerchantRules(): Promise<MerchantRule[]> {
+    try {
+      const response = await this.axiosInstance.get<ApiResponse<MerchantRule[]>>('/money/rules');
+      return unwrapResponse(response.data);
+    } catch (error) {
+      throw this.handleError(error, 'Failed to fetch merchant rules');
+    }
+  }
+
+  async updateMerchantRule(id: string, request: { pattern?: string; categoryId?: string }): Promise<MerchantRule> {
+    try {
+      const response = await this.axiosInstance.put<ApiResponse<MerchantRule>>(`/money/rules/${id}`, request);
+      return unwrapResponse(response.data);
+    } catch (error) {
+      throw this.handleError(error, 'Failed to update merchant rule');
+    }
+  }
+
+  async deleteMerchantRule(id: string): Promise<void> {
+    try {
+      const response = await this.axiosInstance.delete<ApiResponse<unknown>>(`/money/rules/${id}`);
+      unwrapResponse(response.data);
+    } catch (error) {
+      throw this.handleError(error, 'Failed to delete merchant rule');
+    }
+  }
+
+  async getMoneyCategories(): Promise<MoneyCategory[]> {
+    try {
+      const response = await this.axiosInstance.get<ApiResponse<MoneyCategory[]>>('/money/categories');
+      return unwrapResponse(response.data);
+    } catch (error) {
+      throw this.handleError(error, 'Failed to fetch money categories');
     }
   }
 

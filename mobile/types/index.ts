@@ -499,6 +499,9 @@ export interface WalletSpend {
   currency: string;
   sourceNotificationId: string;
   packageName: string;
+  categoryId?: string | null;
+  source?: 'wallet' | 'manual' | string;
+  note?: string | null;
 }
 
 export interface CreateWalletSpendRequest {
@@ -518,6 +521,69 @@ export interface MoneySummary {
   income: IncomeEntry[];
   monthlyWalletSpend?: number;
   walletSpend?: WalletSpend[];
+}
+
+export interface MoneyCategory {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  group: 'need' | 'want' | 'savings' | string;
+  sortOrder: number;
+  archived: boolean;
+}
+
+export interface MerchantRule {
+  id: string;
+  pattern: string;
+  categoryId: string;
+  categoryName?: string | null;
+}
+
+export interface EnvelopeCategory {
+  categoryId: string;
+  name: string;
+  icon: string;
+  color: string;
+  group: string;
+  sortOrder: number;
+  archived: boolean;
+  assigned: number;
+  spent: number;
+  available: number;
+  leftoverIn: number;
+}
+
+export interface EnvelopeMonth {
+  month: string;
+  toAssign: number;
+  totalSpent: number;
+  totalIncome: number;
+  envelopes: EnvelopeCategory[];
+  uncategorised: WalletSpend[];
+  spends: WalletSpend[];
+  categories: MoneyCategory[];
+  recentCategoryIds: string[];
+  mostUsedCategoryIds: string[];
+}
+
+export interface CreateManualExpenseRequest {
+  date?: string;
+  merchant: string;
+  amount: number;
+  currency?: string;
+  categoryId?: string;
+  note?: string;
+}
+
+export interface UpdateSpendRequest {
+  date?: string;
+  merchant?: string;
+  amount?: number;
+  currency?: string;
+  categoryId?: string;
+  note?: string;
+  applyToMerchant?: boolean;
 }
 
 // WeeklyReview

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  athensDayString,
   formatMoney,
   isGoogleWalletNotification,
   parseWalletSpend,
@@ -92,4 +93,17 @@ test('ignores notifications from other apps', () => {
 
 test('formats euro amounts in English', () => {
   assert.equal(formatMoney(12.5, 'EUR'), '€12.50');
+});
+
+test('uses the Europe/Athens calendar day for late UTC payments', () => {
+  assert.equal(athensDayString(Date.parse('2026-11-08T22:30:00Z')), '2026-11-09');
+  const spend = parseWalletSpend({
+    id: '99',
+    packageName: walletPkg,
+    title: 'Paid with Google Wallet',
+    text: '€4.00 at Coffee Island',
+    postTime: Date.parse('2026-11-08T22:30:00Z'),
+  });
+  assert.ok(spend);
+  assert.equal(spend.date, '2026-11-09');
 });
