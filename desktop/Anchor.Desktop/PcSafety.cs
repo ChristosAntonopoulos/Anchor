@@ -22,6 +22,14 @@ internal static class PcSafety
     /// <summary>Clear a user dismiss once the lock/focus/cap condition is no longer active.</summary>
     public static bool ShouldClearDismiss(bool shouldBlock) => !shouldBlock;
 
+    /// <summary>
+    /// Raise the opted-in lock overlay to HWND_TOPMOST only on the first show.
+    /// EvaluateOverlay runs every second; reasserting TOPMOST + SWP_SHOWWINDOW
+    /// fights Alt+Tab and can steal focus. Esc / Dismiss / Alt+F4 still hide it.
+    /// </summary>
+    public static bool ShouldRaiseLockOverlayTopmost(bool overlayAlreadyVisible)
+        => !overlayAlreadyVisible;
+
     /// <summary>RegisterHotKey id for the emergency-exit chord. Not a keyboard hook.</summary>
     public const int EmergencyExitHotkeyId = 0x51A1;
 
